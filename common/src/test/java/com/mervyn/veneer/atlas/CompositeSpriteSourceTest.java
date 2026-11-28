@@ -16,7 +16,7 @@ class CompositeSpriteSourceTest {
 
     @Test
     void skipIfExistsIsOffByDefault() {
-        assertFalse(parse("").skipIfExists());
-        assertTrue(parse(", \"skip_if_exists\": true").skipIfExists());
+        assertFalse(parse("").settings().skipIfExists());
+        assertTrue(parse(", \"skip_if_exists\": true").settings().skipIfExists());
     }
 }
