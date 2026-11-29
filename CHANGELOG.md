@@ -1,5 +1,9 @@
 # Changelog
 
+## unreleased
+
+- `veneer:variants` sprite source, runs one layer recipe over many sprites and stitches `<sprite>_<suffix>` copies
+
 ## 0.1.1
 
 - ported to 26.1.2 (Fabric and NeoForge), needs Java 25

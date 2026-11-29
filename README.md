@@ -72,6 +72,38 @@ Interpolation goes one of two ways. If every animated layer has `interpolate` on
 
 The catch is that loops which don't divide into each other get long fast. Vanilla prismarine alone is 6600 ticks. Past `max_frames` the animation gets cut short and you get a warning in the log, so either raise the cap, raise the step, or pick layers whose loops fit together.
 
+## Variants
+
+`veneer:variants` runs one layer stack over a bunch of sprites and stitches a `<sprite>_<suffix>` copy of each. Good for recolor or effect sets where you'd otherwise write one composite per block.
+
+```json
+{
+  "type": "veneer:variants",
+  "suffix": "frozen",
+  "sources": { "namespace": "minecraft", "prefix": "block/" },
+  "exclude": ["minecraft:block/ice"],
+  "layers": [
+    { "texture": "$self" },
+    { "texture": "mypack:effect/frost", "blend": "screen", "opacity": 0.6 }
+  ]
+}
+```
+
+That gives you `minecraft:block/stone_frozen`, `minecraft:block/dirt_frozen` and so on. `$self` works in `texture` and `mask` and gets swapped for each matched sprite.
+
+| field | default | what it does |
+|---|---|---|
+| `suffix` | required | added to each sprite as `_<suffix>`, lowercase letters, digits, `_`, `.` and `-` |
+| `sources` | none | `namespace` (any if left out) and `prefix`, matched against texture files like vanilla's `directory` source |
+| `sprites` | `[]` | extra sprite ids to include |
+| `exclude` | `[]` | sprite ids to leave out |
+| `max_sprites` | `512` | if more than this match, nothing gets added and you get an error |
+| `layers` | required | same as composite layers |
+
+You need `sources` or `sprites`, or both. Every sprite option from composite except `sprite` works here too and applies to each copy, PBR included. `_n` and `_s` files under the prefix are skipped since they're not sprites.
+
+Matching looks at files, not at what other sprite sources added, so it can't pick up another composite. A wide prefix adds up fast too. The log says how many sprites and pixels each variants source added, and warns past 2048x2048 worth.
+
 ## Normal and specular maps
 
 If any layer has a `_n` or `_s` texture next to it, Veneer composites those too, following [LabPBR 1.3](https://shaderlabs.org/wiki/LabPBR_Material_Standard). They're handed out when something asks the resource manager for `<sprite>_n.png` or `<sprite>_s.png`, which is how Iris finds them, so they never take up space in the block atlas.
