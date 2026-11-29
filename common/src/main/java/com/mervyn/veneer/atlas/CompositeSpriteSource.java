@@ -51,11 +51,20 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
         List<Input> inputs = inputs(resourceManager);
         for (PbrType type : PbrType.values()) {
             Identifier path = TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix()));
-            if (settings.pbr() && VeneerPbrRegistry.resolve(() -> companions(resourceManager, inputs, type)).stream().anyMatch(Optional::isPresent)) {
+            if (hasPbr(resourceManager, inputs, type)) {
                 VeneerPbrRegistry.register(path, new VeneerPbrRegistry.PbrRecipe(this, type));
             }
         }
         output.add(sprite, loader -> stitch(inputs));
+    }
+
+    public boolean hasPbr(ResourceManager resourceManager, PbrType type) {
+        return hasPbr(resourceManager, inputs(resourceManager), type);
+    }
+
+    private boolean hasPbr(ResourceManager resourceManager, List<Input> inputs, PbrType type) {
+        return settings.pbr() && VeneerPbrRegistry.resolve(() -> companions(resourceManager, inputs, type)).stream()
+                .anyMatch(Optional::isPresent);
     }
 
     private List<Input> inputs(ResourceManager resourceManager) {
@@ -79,6 +88,29 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
 
     @Nullable
     private SpriteContents stitch(List<Input> inputs) {
+        Albedo albedo = albedo(inputs);
+        if (albedo == null) {
+            return null;
+        }
+        try {
+            return new SpriteContents(sprite, new FrameSize(albedo.width(), albedo.height()), albedo.image(),
+                    Optional.ofNullable(albedo.animation()),
+                    albedo.metadata().getTypedSections(Set.of(GuiMetadataSection.TYPE)),
+                    albedo.metadata().getSection(TextureMetadataSection.TYPE));
+        } catch (Exception e) {
+            albedo.image().close();
+            VeneerConstants.LOGGER.error("Failed to composite sprite {}", sprite, e);
+            return null;
+        }
+    }
+
+    @Nullable
+    public Albedo compositeAlbedo(ResourceManager resourceManager) {
+        return albedo(inputs(resourceManager));
+    }
+
+    @Nullable
+    private Albedo albedo(List<Input> inputs) {
         List<NativeImage> opened = new ArrayList<>();
         NativeImage result = null;
         try {
@@ -117,13 +149,10 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                     .findFirst()
                     .orElse(sources.get(0));
             AnimationMetadataSection animation = merged.isAnimated() ? AnimationMerger.toMetadata(merged, width, height) : null;
-            SpriteContents contents = new SpriteContents(sprite, new FrameSize(width, height), result,
-                    Optional.ofNullable(animation),
-                    base.metadata().getTypedSections(Set.of(GuiMetadataSection.TYPE)),
-                    base.metadata().getSection(TextureMetadataSection.TYPE));
+            Albedo albedo = new Albedo(result, width, height, animation, base.metadata());
             result = null;
             VeneerConstants.LOGGER.info("Composited {} at {}x{} with {} frame(s)", sprite, width, height, frameCount);
-            return contents;
+            return albedo;
         } catch (Exception e) {
             VeneerConstants.LOGGER.error("Failed to composite sprite {}", sprite, e);
             return null;
@@ -318,6 +347,10 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
     @Override
     public MapCodec<CompositeSpriteSource> codec() {
         return CODEC;
+    }
+
+    public record Albedo(NativeImage image, int width, int height, @Nullable AnimationMetadataSection animation,
+                         ResourceMetadata metadata) {
     }
 
     public record PbrImage(NativeImage image, @Nullable AnimationMetadataSection animation) {
