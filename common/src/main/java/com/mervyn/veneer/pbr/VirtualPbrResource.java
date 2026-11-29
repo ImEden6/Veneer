@@ -28,7 +28,7 @@ public final class VirtualPbrResource {
 
         byte[] png;
         try {
-            png = encode(composite.image());
+            png = encode(composite.image(), composite.image().getHeight());
         } catch (IOException e) {
             VeneerConstants.LOGGER.error("Failed to encode {} companion of {}", recipe.type(), recipe.source().sprite(), e);
             return null;
@@ -41,9 +41,9 @@ public final class VirtualPbrResource {
         return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png), () -> metadata);
     }
 
-    private static byte[] encode(NativeImage image) throws IOException {
-        BufferedImage buffered = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < image.getHeight(); y++) {
+    public static byte[] encode(NativeImage image, int height) throws IOException {
+        BufferedImage buffered = new BufferedImage(image.getWidth(), height, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) {
             for (int x = 0; x < image.getWidth(); x++) {
                 buffered.setRGB(x, y, image.getPixel(x, y));
             }
