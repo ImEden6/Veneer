@@ -1,0 +1,105 @@
+package com.mervyn.veneer.composite;
+
+import com.google.gson.JsonParser;
+import com.mervyn.veneer.atlas.ColorDefinition;
+import com.mervyn.veneer.atlas.LayerDefinition;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.resources.Identifier;
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ColorOpsTest {
+    private static final Identifier KEY = Identifier.parse("mypack:palette/key");
+    private static final Identifier TARGET = Identifier.parse("mypack:palette/red");
+    private static final Identifier RAMP = Identifier.parse("mypack:palette/ramp");
+
+    private static ColorDefinition parse(String fields) {
+        return LayerDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+                "{\"texture\": \"minecraft:block/stone\"" + fields + "}")).getOrThrow().color();
+    }
+
+    private static ColorOps resolve(ColorDefinition definition, Map<Identifier, ColorDefinition.Pixels> pixels) {
+        return definition.resolve(pixels::get).getOrThrow();
+    }
+
+    @Test
+    void noOpsLeavesPixelsAlone() {
+        ColorOps ops = resolve(parse(""), Map.of());
+        assertTrue(ops.isNone());
+        assertEquals(0x80123456, ops.apply(0x80123456));
+    }
+
+    @Test
+    void hueShiftsAroundTheWheel() {
+        ColorOps ops = resolve(parse(", \"hsv\": {\"hue\": 120}"), Map.of());
+        assertEquals(0xFF00FF00, ops.apply(0xFF0000FF));
+        assertEquals(0x80FF0000, resolve(parse(", \"hsv\": {\"hue\": -120}"), Map.of()).apply(0x800000FF));
+    }
+
+    @Test
+    void zeroSaturationGoesGrayAndValueScales() {
+        assertEquals(0xFFFFFFFF, resolve(parse(", \"hsv\": {\"saturation\": 0}"), Map.of()).apply(0xFF0000FF));
+        assertEquals(0xFF000080, resolve(parse(", \"hsv\": {\"value\": 0.5}"), Map.of()).apply(0xFF0000FF));
+    }
+
+    @Test
+    void gradientMapsLuminanceAndKeepsAlpha() {
+        ColorOps ops = resolve(parse(", \"gradient_map\": [{\"at\": 1.0, \"color\": \"#FF0000\"}, {\"at\": 0.0, \"color\": \"#000000\"}]"),
+                Map.of());
+        assertEquals(0x800000FF, ops.apply(0x80FFFFFF));
+        assertEquals(0xFF000000, ops.apply(0xFF000000));
+        assertEquals(0xFF000080, ops.apply(0xFF808080));
+    }
+
+    @Test
+    void gradientFromTextureSpreadsPixelsEvenly() {
+        ColorOps ops = resolve(parse(", \"gradient_map\": \"mypack:palette/ramp\""),
+                Map.of(RAMP, new ColorDefinition.Pixels(3, new int[]{0xFF000000, 0xFF00FF00, 0xFFFFFFFF})));
+        assertEquals(0xFF000000, ops.apply(0xFF000000));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFFFFFFFF));
+        int middle = ops.apply(colorWithLuminance(128));
+        assertTrue(PixelMath.green(middle) > 250 && PixelMath.red(middle) < 5 && PixelMath.blue(middle) < 5);
+    }
+
+    @Test
+    void paletteSwapsExactMatchesOnly() {
+        ColorOps ops = resolve(parse(", \"palette\": {\"key\": \"mypack:palette/key\", \"target\": \"mypack:palette/red\"}"), Map.of(
+                KEY, new ColorDefinition.Pixels(2, new int[]{0xFF111111, 0xFF222222}),
+                TARGET, new ColorDefinition.Pixels(2, new int[]{0xFF0000AA, 0xFF0000BB})));
+        assertEquals(0xFF0000AA, ops.apply(0xFF111111));
+        assertEquals(0x400000BB, ops.apply(0x40222222));
+        assertEquals(0xFF333333, ops.apply(0xFF333333));
+    }
+
+    @Test
+    void paletteSizesMustMatch() {
+        ColorDefinition definition = parse(", \"palette\": {\"key\": \"mypack:palette/key\", \"target\": \"mypack:palette/red\"}");
+        assertTrue(definition.resolve(Map.of(
+                KEY, new ColorDefinition.Pixels(2, new int[]{0xFF111111, 0xFF222222}),
+                TARGET, new ColorDefinition.Pixels(1, new int[]{0xFF0000AA}))::get).isError());
+    }
+
+    @Test
+    void paletteRunsBeforeGradientBeforeHsv() {
+        ColorOps ops = resolve(parse(", \"palette\": {\"key\": \"mypack:palette/key\", \"target\": \"mypack:palette/red\"}"
+                        + ", \"gradient_map\": [{\"at\": 0.0, \"color\": \"#000000\"}, {\"at\": 1.0, \"color\": \"#FF0000\"}]"
+                        + ", \"hsv\": {\"hue\": 120}"),
+                Map.of(KEY, new ColorDefinition.Pixels(1, new int[]{0xFF000000}),
+                        TARGET, new ColorDefinition.Pixels(1, new int[]{0xFFFFFFFF})));
+        assertEquals(0xFF00FF00, ops.apply(0xFF000000));
+    }
+
+    @Test
+    void stopsOutOfRangeAreRejected() {
+        assertTrue(LayerDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+                "{\"texture\": \"minecraft:block/stone\", \"gradient_map\": [{\"at\": 1.5, \"color\": \"#000000\"}]}")).isError());
+    }
+
+    private static int colorWithLuminance(int luminance) {
+        return 0xFF000000 | luminance << 16 | luminance << 8 | luminance;
+    }
+}
