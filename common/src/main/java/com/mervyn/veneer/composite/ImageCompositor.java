@@ -35,7 +35,7 @@ public final class ImageCompositor {
         compositeInto(canvas, 0, width, height, layers.stream()
                 .map(layer -> new FrameLayerSpec(layer.image(), 0, layer.image().getWidth(), layer.image().getHeight(),
                         layer.blendMode(), layer.tintRgb(), layer.mask(), layer.invertMask(),
-                        0, 0, layer.opacity(), layer.transform()))
+                        0, 0, layer.opacity(), layer.transform(), ColorOps.NONE))
                 .toList());
         return canvas;
     }
@@ -62,6 +62,7 @@ public final class ImageCompositor {
                         pixel = PixelMath.lerpAbgr(pixel, abgr(layer.image(), srcX, layer.nextSrcYOffset() + srcY),
                                 layer.interpWeight255() / 255.0F);
                     }
+                    pixel = layer.color().apply(pixel);
                     if (layer.tintRgb().isPresent()) {
                         pixel = PixelMath.applyTint(pixel, layer.tintRgb().getAsInt());
                     }

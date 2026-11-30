@@ -2,12 +2,14 @@ package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.VeneerConstants;
 import com.mervyn.veneer.composite.AnimationMerger;
+import com.mervyn.veneer.composite.ColorOps;
 import com.mervyn.veneer.composite.FrameLayerSpec;
 import com.mervyn.veneer.composite.ImageCompositor;
 import com.mervyn.veneer.composite.PbrFrameLayerSpec;
 import com.mervyn.veneer.composite.PbrType;
 import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -20,15 +22,19 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceMetadata;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.ExtraCodecs;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> layers,
                                     CompositeSettings settings) implements SpriteSource {
@@ -71,7 +77,9 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
         return layers.stream()
                 .map(layer -> new Input(layer,
                         resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(layer.texture())),
-                        layer.mask().flatMap(mask -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(mask)))))
+                        layer.mask().flatMap(mask -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(mask))),
+                        layer.color().textures().stream().distinct().collect(Collectors.toMap(id -> id,
+                                id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id))))))
                 .toList();
     }
 
@@ -139,7 +147,7 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                             source.size().width(), source.size().height(),
                             layer.blend(), layer.tint(), source.mask(), layer.invertMask(),
                             sample.nextFrameIndex() * source.size().height(), sample.weight255(),
-                            layer.opacity(), layer.transform()));
+                            layer.opacity(), layer.transform(), source.color()));
                 }
                 ImageCompositor.compositeInto(result, frame * height, width, height, specs);
             }
@@ -295,6 +303,23 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
             return null;
         }
 
+        for (Map.Entry<Identifier, Optional<Resource>> entry : input.colorTextures().entrySet()) {
+            if (entry.getValue().isEmpty()) {
+                VeneerConstants.LOGGER.error("Sprite {}: missing color texture {}", sprite, entry.getKey());
+                return null;
+            }
+        }
+
+        Map<Identifier, ColorDefinition.Pixels> pixels = new HashMap<>();
+        for (Map.Entry<Identifier, Optional<Resource>> entry : input.colorTextures().entrySet()) {
+            pixels.put(entry.getKey(), pixels(read(entry.getValue().get(), opened)));
+        }
+        DataResult<ColorOps> color = layer.color().resolve(pixels::get);
+        if (color.isError()) {
+            VeneerConstants.LOGGER.error("Sprite {}: {}", sprite, color.error().orElseThrow().message());
+            return null;
+        }
+
         Resource texture = input.texture().get();
         ResourceMetadata metadata = texture.metadata();
         NativeImage image = read(texture, opened);
@@ -303,7 +328,7 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
         AnimationMetadataSection animation = metadata.getSection(AnimationMetadataSection.TYPE).orElse(null);
         if (animation == null) {
             return new Source(index, layer, image, mask, metadata, new FrameSize(image.getWidth(), image.getHeight()),
-                    new AnimationMerger.Timeline(List.of(new AnimationMerger.Frame(0, 1)), false));
+                    new AnimationMerger.Timeline(List.of(new AnimationMerger.Frame(0, 1)), false), color.getOrThrow());
         }
 
         FrameSize size = animation.calculateFrameSize(image.getWidth(), image.getHeight());
@@ -314,7 +339,7 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
         }
         List<AnimationMerger.Frame> frames = frames(animation, image.getHeight() / size.height(), layer.texture());
         return new Source(index, layer, image, mask, metadata, size,
-                new AnimationMerger.Timeline(frames, animation.interpolatedFrames() && frames.size() > 1));
+                new AnimationMerger.Timeline(frames, animation.interpolatedFrames() && frames.size() > 1), color.getOrThrow());
     }
 
     private List<AnimationMerger.Frame> frames(AnimationMetadataSection animation, int frameCount, Identifier texture) {
@@ -334,6 +359,16 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
             VeneerConstants.LOGGER.warn("Sprite {}: skipping invalid animation frames in {}", sprite, texture);
         }
         return valid.isEmpty() ? List.of(new AnimationMerger.Frame(0, 1)) : valid;
+    }
+
+    private static ColorDefinition.Pixels pixels(NativeImage image) {
+        int[] abgr = new int[image.getWidth() * image.getHeight()];
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                abgr[y * image.getWidth() + x] = ARGB.toABGR(image.getPixel(x, y));
+            }
+        }
+        return new ColorDefinition.Pixels(image.getWidth(), abgr);
     }
 
     private static NativeImage read(Resource resource, List<NativeImage> opened) throws IOException {
@@ -356,11 +391,13 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
     public record PbrImage(NativeImage image, @Nullable AnimationMetadataSection animation) {
     }
 
-    private record Input(LayerDefinition layer, Optional<Resource> texture, Optional<Resource> mask) {
+    private record Input(LayerDefinition layer, Optional<Resource> texture, Optional<Resource> mask,
+                         Map<Identifier, Optional<Resource>> colorTextures) {
     }
 
     private record Source(int index, LayerDefinition layer, NativeImage image, @Nullable NativeImage mask,
-                          ResourceMetadata metadata, FrameSize size, AnimationMerger.Timeline timeline) {
+                          ResourceMetadata metadata, FrameSize size, AnimationMerger.Timeline timeline,
+                          ColorOps color) {
         int width() {
             return mask == null ? size.width() : Math.max(size.width(), mask.getWidth());
         }
