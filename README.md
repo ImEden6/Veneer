@@ -72,6 +72,29 @@ Interpolation goes one of two ways. If every animated layer has `interpolate` on
 
 The catch is that loops which don't divide into each other get long fast. Vanilla prismarine alone is 6600 ticks. Past `max_frames` the animation gets cut short and you get a warning in the log, so either raise the cap, raise the step, or pick layers whose loops fit together.
 
+## Entity and other textures
+
+Textures that don't go through an atlas, like `textures/entity/zombie/zombie.png`, can be composited too. Put a json at `assets/<namespace>/veneer/textures/<path>.json` and Veneer serves it as `<namespace>:textures/<path>.png` whenever something loads that texture.
+
+`assets/minecraft/veneer/textures/entity/zombie/zombie.json`:
+
+```json
+{
+  "layers": [
+    { "texture": "minecraft:entity/zombie/zombie" },
+    { "texture": "mypack:entity/zombie_scars", "blend": "multiply" }
+  ]
+}
+```
+
+It takes the same fields as composite minus `sprite`, since the file path already says which texture it is. Layer ids work the same way too, so `minecraft:entity/zombie/zombie` means `textures/entity/zombie/zombie.png`.
+
+- If the texture already exists, the composite replaces it. A layer pointing at that same texture reads the original from the pack, so the example above works.
+- `skip_if_exists` flips that, the pack's own file wins.
+- `blur` and `clamp` in the `metadata_source` layer's `.mcmeta` carry over. Animation doesn't, vanilla doesn't animate these, so you get the first frame and a warning.
+- `_n` and `_s` work like they do for sprites.
+- Don't use this for block or item textures. The atlas finds those by listing files, so it won't see these. Use `veneer:composite` there.
+
 ## Variants
 
 `veneer:variants` runs one layer stack over a bunch of sprites and stitches a `<sprite>_<suffix>` copy of each. Good for recolor or effect sets where you'd otherwise write one composite per block.
