@@ -156,6 +156,43 @@ You need `sources` or `sprites`, or both. Every sprite option from composite exc
 
 Matching looks at files, not at what other sprite sources added, so it can't pick up another composite. A wide prefix adds up fast too. The log says how many sprites and pixels each variants source added, and warns past 2048x2048 worth.
 
+## Connected textures
+
+`veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. Right now it makes the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants.
+
+```json
+{
+  "type": "veneer:ctm",
+  "format": "athena",
+  "sprite": "mypack:block/glass",
+  "base": "mypack:block/glass_base",
+  "border": "mypack:block/glass_border"
+}
+```
+
+| field | default | what it does |
+|---|---|---|
+| `format` | required | only `athena` for now |
+| `sprite` | required | tiles come out as `<sprite>_particle`, `_vertical`, `_horizontal`, `_center` and `_empty` |
+| `base` | required | the texture with no border, what the middle of a big wall looks like |
+| `border` | required | the texture with its full border, what a lone block looks like |
+| `corner` | none | what an inside corner looks like. Without it the outer corner of `border` gets used |
+| `border_width` | 1/16 of the width | how thick the border is in pixels, so `1` at 16x |
+
+All of them have to be the same size and not animated. Veneer only makes the textures, so the Athena side is still yours to write. Point `ctm_textures` in your `athena:ctm` model at the 5 sprites:
+
+```json
+"ctm_textures": {
+  "particle": "mypack:block/glass_particle",
+  "center": "mypack:block/glass_center",
+  "vertical": "mypack:block/glass_vertical",
+  "horizontal": "mypack:block/glass_horizontal",
+  "empty": "mypack:block/glass_empty"
+}
+```
+
+The tiles don't get `_n` or `_s` maps yet.
+
 ## Normal and specular maps
 
 If any layer has a `_n` or `_s` texture next to it, Veneer composites those too, following [LabPBR 1.3](https://shaderlabs.org/wiki/LabPBR_Material_Standard). They're handed out when something asks the resource manager for `<sprite>_n.png` or `<sprite>_s.png`, which is how Iris finds them, so they never take up space in the block atlas.
