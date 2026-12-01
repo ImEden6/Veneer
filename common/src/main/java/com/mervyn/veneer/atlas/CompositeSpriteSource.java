@@ -1,6 +1,7 @@
 package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.VeneerConstants;
+import com.mervyn.veneer.composite.Animate;
 import com.mervyn.veneer.composite.AnimationMerger;
 import com.mervyn.veneer.composite.ColorOps;
 import com.mervyn.veneer.composite.FrameLayerSpec;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> layers,
                                     CompositeSettings settings) implements SpriteSource {
@@ -200,6 +202,7 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                                 name, withSuffix(source.layer().texture(), type.suffix()));
                         return null;
                     }
+                    companion = animateCompanion(companion, source, opened);
                 }
                 loaded.add(companion);
             }
@@ -269,6 +272,17 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
         return strip ? new Companion(image, size) : null;
     }
 
+    private static Companion animateCompanion(Companion companion, Source albedo, List<NativeImage> opened) {
+        Optional<Animate> animate = albedo.layer().animate().filter(Animate::movesPixels);
+        if (animate.isEmpty() || companion.image().getHeight() != companion.size().height()) {
+            return companion;
+        }
+        NativeImage strip = animate.get().strip(companion.image(), albedo.timeline().frames().size(),
+                albedo.size().width(), albedo.size().height());
+        opened.add(strip);
+        return new Companion(strip, companion.size());
+    }
+
     @Nullable
     private List<Source> loadAll(List<Input> inputs, List<NativeImage> opened) throws IOException {
         List<Source> sources = new ArrayList<>();
@@ -326,6 +340,22 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
         NativeImage mask = input.mask().isPresent() ? read(input.mask().get(), opened) : null;
 
         AnimationMetadataSection animation = metadata.getSection(AnimationMetadataSection.TYPE).orElse(null);
+        if (animation == null && layer.animate().isPresent()) {
+            Animate animate = layer.animate().get();
+            int count = animate.frameCount(image.getWidth(), image.getHeight());
+            NativeImage strip = animate.strip(image, count, image.getWidth(), image.getHeight());
+            opened.add(strip);
+            List<AnimationMerger.Frame> frames = IntStream.range(0, count)
+                    .mapToObj(i -> new AnimationMerger.Frame(i, animate.frametime()))
+                    .toList();
+            return new Source(index, layer, strip, mask, metadata, new FrameSize(image.getWidth(), image.getHeight()),
+                    new AnimationMerger.Timeline(frames, animate.interpolate() && count > 1), color.getOrThrow());
+        }
+        if (animation != null && layer.animate().isPresent()) {
+            VeneerConstants.LOGGER.error("Sprite {}: {} is already animated, animate only works on static textures",
+                    sprite, layer.texture());
+            return null;
+        }
         if (animation == null) {
             return new Source(index, layer, image, mask, metadata, new FrameSize(image.getWidth(), image.getHeight()),
                     new AnimationMerger.Timeline(List.of(new AnimationMerger.Frame(0, 1)), false), color.getOrThrow());
