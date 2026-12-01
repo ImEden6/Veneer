@@ -1,8 +1,12 @@
 package com.mervyn.veneer.texture;
 
+import com.google.gson.JsonParser;
+import com.mervyn.veneer.atlas.CompositeSpriteSource;
 import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import com.mervyn.veneer.pbr.VirtualPackResources;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.client.renderer.texture.atlas.SpriteSource;
+import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
@@ -27,6 +31,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -91,6 +96,34 @@ class StandaloneTexturesTest {
     }
 
     @Test
+    void animatedLayerBecomesAStripWithMetadata() {
+        Pack pack = new Pack().png(Identifier.parse("minecraft:textures/block/stone.png"), 0xFF808080);
+        TextureDefinition definition = TextureDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"layers": [{"texture": "minecraft:block/stone", "animate": {"type": "pulse", "frames": 4, "frametime": 3}}]}""")).getOrThrow();
+        CompositeSpriteSource.Albedo albedo = definition.source(Identifier.parse("mypack:entity/thing")).compositeAlbedo(pack);
+        try {
+            assertEquals(2, albedo.height());
+            AnimationMetadataSection animation = albedo.animation();
+            int frames = albedo.image().getHeight() / albedo.height();
+            int ticks = animation.frames()
+                    .map(list -> list.stream().mapToInt(frame -> frame.timeOr(animation.defaultFrameTime())).sum())
+                    .orElse(frames * animation.defaultFrameTime());
+            assertEquals(12, ticks);
+        } finally {
+            albedo.image().close();
+        }
+    }
+
+    @Test
+    void animateOnAnAnimatedTextureFails() {
+        Pack pack = new Pack().png(Identifier.parse("minecraft:textures/block/stone.png"), 0xFF808080);
+        pack.mcmeta(Identifier.parse("minecraft:textures/block/stone.png"), "{\"animation\": {}}");
+        TextureDefinition definition = TextureDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"layers": [{"texture": "minecraft:block/stone", "animate": {"type": "pulse"}}]}""")).getOrThrow();
+        assertNull(definition.source(Identifier.parse("mypack:entity/thing")).compositeAlbedo(pack));
+    }
+
+    @Test
     void pbrMapIsBuiltFromLayers() {
         Pack pack = new Pack()
                 .png(Identifier.parse("minecraft:textures/block/stone.png"), 0xFF808080)
@@ -109,6 +142,7 @@ class StandaloneTexturesTest {
 
     private static final class Pack implements ResourceManager {
         private final Map<Identifier, Resource> files = new HashMap<>();
+        private final Map<Identifier, byte[]> bytes = new HashMap<>();
 
         Pack png(Identifier path, int argb) {
             BufferedImage image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);
@@ -130,10 +164,17 @@ class StandaloneTexturesTest {
             return put(path, json.getBytes(StandardCharsets.UTF_8));
         }
 
-        private Pack put(Identifier path, byte[] bytes) {
-            files.put(path, new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(bytes),
+        private Pack put(Identifier path, byte[] data) {
+            bytes.put(path, data);
+            files.put(path, new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(data),
                     ResourceMetadata.EMPTY_SUPPLIER));
             return this;
+        }
+
+        void mcmeta(Identifier path, String json) {
+            byte[] data = bytes.get(path);
+            files.put(path, new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(data),
+                    () -> ResourceMetadata.fromJsonStream(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)))));
         }
 
         Optional<Resource> raw(Identifier location) {
