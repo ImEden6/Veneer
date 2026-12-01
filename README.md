@@ -59,6 +59,11 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `rotate` | `0` | `0`, `90`, `180` or `270`, clockwise |
 | `flip_x`, `flip_y` | `false` | mirror the layer, applied before `rotate` |
 | `optional` | `false` | skip the layer if its texture is missing |
+| `palette` | none | `{ "key": ..., "target": ... }`, two textures of the same size. Each color in `key` becomes the color at the same spot in `target` |
+| `gradient_map` | none | maps brightness onto a gradient, either a list of `{ "at": 0.0, "color": "#RRGGBB" }` stops or a texture whose top row is the gradient |
+| `hsv` | none | `{ "hue": 0, "saturation": 1.0, "value": 1.0 }`, hue in degrees, the other two multiply |
+
+Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. `palette`, `gradient_map` and `hsv` never touch alpha.
 
 `optional` is handy for compat overlays from a mod that might not be there. It only covers the texture though, a missing mask is still an error. Masks also stay put when you rotate or flip a layer.
 

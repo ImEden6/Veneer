@@ -4,6 +4,7 @@
 
 - `veneer:variants` sprite source, runs one layer recipe over many sprites and stitches `<sprite>_<suffix>` copies
 - composites for entity and other non-atlas textures, from `veneer/textures/<path>.json`. can replace existing textures, `_n`/`_s` included
+- `palette`, `gradient_map` and `hsv` color options on layers
 
 ## 0.1.1
 
