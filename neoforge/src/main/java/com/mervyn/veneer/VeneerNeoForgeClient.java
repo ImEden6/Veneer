@@ -1,6 +1,7 @@
 package com.mervyn.veneer;
 
 import com.mervyn.veneer.atlas.CompositeSpriteSource;
+import com.mervyn.veneer.atlas.CtmSpriteSource;
 import com.mervyn.veneer.atlas.VariantsSpriteSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -13,6 +14,7 @@ public class VeneerNeoForgeClient {
         modBus.addListener(RegisterSpriteSourcesEvent.class, event -> {
             event.register(VeneerConstants.id("composite"), CompositeSpriteSource.CODEC);
             event.register(VeneerConstants.id("variants"), VariantsSpriteSource.CODEC);
+            event.register(VeneerConstants.id("ctm"), CtmSpriteSource.CODEC);
         });
     }
 }
