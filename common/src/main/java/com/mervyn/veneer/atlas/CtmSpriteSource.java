@@ -2,6 +2,8 @@ package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.VeneerConstants;
 import com.mervyn.veneer.composite.CtmTiles;
+import com.mervyn.veneer.pbr.VirtualPackResources;
+import com.mervyn.veneer.pbr.VirtualPbrResource;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -13,13 +15,15 @@ import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceMetadata;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.StringRepresentable;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,50 +57,77 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
                     this.corner.map(id -> " and " + id).orElse(""));
             return;
         }
-        ATHENA.forEach((name, connection) -> {
-            Identifier id = sprite.withPath(sprite.getPath() + "_" + name);
-            output.add(id, loader -> build(id, base.get(), border.get(), corner.orElse(null), connection));
-        });
+
+        if (format == Format.ATHENA) {
+            ATHENA.forEach((name, connection) -> {
+                Identifier id = sprite.withPath(sprite.getPath() + "_" + name);
+                output.add(id, loader -> tile(id, base.get(), border.get(), corner.orElse(null), connection));
+            });
+            return;
+        }
+        byte[] metadata = ("{\"fusion\": {\"type\": \"connecting\", \"layout\": \"" + format.fusionLayout + "\"}}")
+                .getBytes(StandardCharsets.UTF_8);
+        output.add(sprite, new Resource(VirtualPackResources.INSTANCE,
+                () -> new ByteArrayInputStream(sheet(base.get(), border.get(), corner.orElse(null))),
+                () -> ResourceMetadata.fromJsonStream(new ByteArrayInputStream(metadata))));
     }
 
     @Nullable
-    private SpriteContents build(Identifier id, Resource base, Resource border, @Nullable Resource corner,
-                                 CtmTiles.Connection connection) {
-        List<NativeImage> opened = new ArrayList<>();
-        try {
-            NativeImage baseImage = read(base, this.base, opened);
-            NativeImage borderImage = read(border, this.border, opened);
-            NativeImage cornerImage = corner == null ? null : read(corner, this.corner.get(), opened);
-            if (baseImage == null || borderImage == null || (corner != null && cornerImage == null)) {
+    private SpriteContents tile(Identifier id, Resource base, Resource border, @Nullable Resource corner,
+                                CtmTiles.Connection connection) {
+        try (Inputs inputs = open(base, border, corner)) {
+            if (inputs == null) {
                 return null;
             }
-            int w = baseImage.getWidth();
-            int h = baseImage.getHeight();
-            if (!sameSize(borderImage, w, h) || (cornerImage != null && !sameSize(cornerImage, w, h))) {
-                VeneerConstants.LOGGER.error("CTM {}: base, border and corner have to be the same size", sprite);
-                return null;
-            }
-            int width = borderWidth.orElse(Math.max(1, w / 16));
-            NativeImage tile = CtmTiles.tile(baseImage, borderImage, cornerImage, width, connection);
-            return new SpriteContents(id, new FrameSize(w, h), tile, Optional.empty(), List.of(), Optional.empty());
+            NativeImage tile = CtmTiles.tile(inputs.base, inputs.border, inputs.corner, inputs.borderWidth, connection);
+            return new SpriteContents(id, new FrameSize(tile.getWidth(), tile.getHeight()), tile, Optional.empty(),
+                    List.of(), Optional.empty());
         } catch (Exception e) {
             VeneerConstants.LOGGER.error("Failed to build CTM tile {}", id, e);
             return null;
-        } finally {
-            opened.forEach(NativeImage::close);
+        }
+    }
+
+    private byte[] sheet(Resource base, Resource border, @Nullable Resource corner) throws IOException {
+        try (Inputs inputs = open(base, border, corner)) {
+            if (inputs == null) {
+                throw new IOException("Could not build CTM sheet " + sprite + ", see the errors above");
+            }
+            try (NativeImage sheet = CtmTiles.sheet(inputs.base, inputs.border, inputs.corner, inputs.borderWidth,
+                    format.columns, format.cells)) {
+                VeneerConstants.LOGGER.info("Built {} CTM sheet {} at {}x{}", format.getSerializedName(), sprite,
+                        sheet.getWidth(), sheet.getHeight());
+                return VirtualPbrResource.encode(sheet, sheet.getHeight());
+            }
         }
     }
 
     @Nullable
-    private NativeImage read(Resource resource, Identifier texture, List<NativeImage> opened) throws IOException {
+    private Inputs open(Resource base, Resource border, @Nullable Resource corner) throws IOException {
+        Inputs inputs = new Inputs(read(base, this.base), read(border, this.border),
+                corner == null ? null : read(corner, this.corner.get()), 1);
+        if (inputs.base == null || inputs.border == null || (corner != null && inputs.corner == null)) {
+            inputs.close();
+            return null;
+        }
+        int w = inputs.base.getWidth();
+        int h = inputs.base.getHeight();
+        if (!sameSize(inputs.border, w, h) || (inputs.corner != null && !sameSize(inputs.corner, w, h))) {
+            VeneerConstants.LOGGER.error("CTM {}: base, border and corner have to be the same size", sprite);
+            inputs.close();
+            return null;
+        }
+        return new Inputs(inputs.base, inputs.border, inputs.corner, borderWidth.orElse(Math.max(1, w / 16)));
+    }
+
+    @Nullable
+    private NativeImage read(Resource resource, Identifier texture) throws IOException {
         if (resource.metadata().getSection(AnimationMetadataSection.TYPE).isPresent()) {
             VeneerConstants.LOGGER.error("CTM {}: {} is animated, CTM inputs have to be static", sprite, texture);
             return null;
         }
         try (InputStream stream = resource.open()) {
-            NativeImage image = NativeImage.read(stream);
-            opened.add(image);
-            return image;
+            return NativeImage.read(stream);
         }
     }
 
@@ -109,10 +140,44 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
         return CODEC;
     }
 
+    private record Inputs(@Nullable NativeImage base, @Nullable NativeImage border, @Nullable NativeImage corner,
+                          int borderWidth) implements AutoCloseable {
+        @Override
+        public void close() {
+            if (base != null) {
+                base.close();
+            }
+            if (border != null) {
+                border.close();
+            }
+            if (corner != null) {
+                corner.close();
+            }
+        }
+    }
+
     public enum Format implements StringRepresentable {
-        ATHENA;
+        ATHENA(null, 0, new int[0]),
+        FUSION_FULL("full", 8, new int[]{
+                0x00, 0x04, 0x44, 0x40, 0x14, 0x50, 0x15, 0x54,
+                0x10, 0x1C, 0x7C, 0x70, 0x05, 0x41, 0x45, 0x51,
+                0x11, 0x1F, 0xFF, 0xF1, 0x17, 0x5C, 0x1D, 0x74,
+                0x01, 0x07, 0xC7, 0xC1, 0xC5, 0x71, 0x47, 0xD1,
+                0x77, 0x55, 0x5F, 0x7D, 0x5D, 0x75, 0xF7, 0xDF,
+                0xDD, -1, 0xD7, 0xF5, 0x57, 0xD5, 0xFD, 0x7F}),
+        FUSION_COMPACT("compact", 5, new int[]{0x00, 0xFF, 0x11, 0x44, 0x55});
 
         static final Codec<Format> CODEC = StringRepresentable.fromEnum(Format::values);
+
+        final String fusionLayout;
+        final int columns;
+        final int[] cells;
+
+        Format(@Nullable String fusionLayout, int columns, int[] cells) {
+            this.fusionLayout = fusionLayout;
+            this.columns = columns;
+            this.cells = cells;
+        }
 
         @Override
         public String getSerializedName() {
