@@ -63,12 +63,21 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `gradient_map` | none | maps brightness onto a gradient, either a list of `{ "at": 0.0, "color": "#RRGGBB" }` stops or a texture whose top row is the gradient |
 | `hsv` | none | `{ "hue": 0, "saturation": 1.0, "value": 1.0 }`, hue in degrees, the other two multiply |
 | `animate` | none | turns a static texture into an animation, see below |
+| `region` | whole frame | `[x, y, w, h]`, only use this part of the texture, in its own pixels |
+| `offset` | none | `[x, y]`, draw the layer at its own size at this spot instead of stretching it over the sprite. Anything past the edge gets cut off |
+| `tile` | `false` | repeat the layer at its own size across the whole sprite, starting from `offset` if there is one |
 
 Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. `palette`, `gradient_map` and `hsv` never touch alpha.
 
 `optional` is handy for compat overlays from a mod that might not be there. It only covers the texture though, a missing mask is still an error. Masks also stay put when you rotate or flip a layer.
 
 Texture sizes have to be powers of two with matching aspect ratios, and smaller ones get scaled up to the largest with nearest neighbor. Quarter turns need square frames.
+
+`region` crops first, then `rotate` and `flip`, then the layer gets placed. With a `region` the cropped size is what counts for all of the above, so a `[0, 0, 8, 8]` crop of a 16x texture is an 8x layer. On animated textures it crops every frame the same way. Layers with `offset` or `tile` are drawn pixel for pixel and don't decide how big the sprite is, the other layers do. Their `offset` is in sprite pixels. If every layer has one, the biggest of them sets the size.
+
+```json
+{ "texture": "minecraft:item/diamond", "region": [4, 4, 8, 8], "offset": [8, 0] }
+```
 
 ## Animations
 
