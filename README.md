@@ -158,7 +158,7 @@ Matching looks at files, not at what other sprite sources added, so it can't pic
 
 ## Connected textures
 
-`veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. Right now it makes the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants.
+`veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. It can make the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants, or a tile sheet for [Fusion](https://github.com/SuperMartijn642/Fusion).
 
 ```json
 {
@@ -172,8 +172,8 @@ Matching looks at files, not at what other sprite sources added, so it can't pic
 
 | field | default | what it does |
 |---|---|---|
-| `format` | required | only `athena` for now |
-| `sprite` | required | tiles come out as `<sprite>_particle`, `_vertical`, `_horizontal`, `_center` and `_empty` |
+| `format` | required | `athena`, `fusion_full` or `fusion_compact` |
+| `sprite` | required | for Athena the tiles come out as `<sprite>_particle`, `_vertical`, `_horizontal`, `_center` and `_empty`. For Fusion it's the one sheet |
 | `base` | required | the texture with no border, what the middle of a big wall looks like |
 | `border` | required | the texture with its full border, what a lone block looks like |
 | `corner` | none | what an inside corner looks like. Without it the outer corner of `border` gets used |
@@ -190,6 +190,8 @@ All of them have to be the same size and not animated. Veneer only makes the tex
   "empty": "mypack:block/glass_empty"
 }
 ```
+
+For Fusion you get a single sprite with every tile in a grid, 8x6 for `fusion_full` and 5x1 for `fusion_compact`, with the `fusion` section already in its metadata. Use it in a Fusion `connecting` model like any connected texture you drew yourself. `fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway.
 
 The tiles don't get `_n` or `_s` maps yet.
 
