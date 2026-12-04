@@ -42,6 +42,19 @@ class CtmSpriteSourceTest {
     }
 
     @Test
+    void continuityLayoutHasEveryConnectionStateOnce() {
+        Set<Integer> cells = new HashSet<>();
+        for (int cell : CtmSpriteSource.Format.CONTINUITY.cells) {
+            assertTrue(cells.add(cell), "duplicate cell " + cell);
+            assertEquals(reduce(cell), cell);
+        }
+        assertEquals(47, cells.size());
+        assertEquals(0, CtmSpriteSource.Format.CONTINUITY.cells[0]);
+        assertEquals(CtmTiles.RIGHT, CtmSpriteSource.Format.CONTINUITY.cells[1]);
+        assertEquals(0xFF, CtmSpriteSource.Format.CONTINUITY.cells[26]);
+    }
+
+    @Test
     void compactLayoutIsFiveTiles() {
         assertEquals(5, CtmSpriteSource.Format.FUSION_COMPACT.cells.length);
         assertEquals(5, CtmSpriteSource.Format.FUSION_COMPACT.columns);
