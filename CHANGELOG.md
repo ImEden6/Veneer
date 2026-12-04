@@ -8,6 +8,7 @@
 - `animate` on layers, makes a static texture scroll, pulse or flicker
 - `veneer:ctm` sprite source, draws connected texture tiles from a base and a border texture, for Athena, as a Fusion `full`/`compact` sheet or as Continuity's 47 `ctm` tiles, `_n`/`_s` included
 - `region`, `offset` and `tile` on layers, crop a texture, put it somewhere on the sprite or repeat it
+- generated layers: `solid`, `gradient`, `noise`, plus `outline` and `shadow` around whatever is below them. `size` on the sprite for when nothing else sets it
 
 ## 0.1.1
 

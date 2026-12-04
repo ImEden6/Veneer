@@ -43,6 +43,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `interpolation_step` | `1` | ticks between samples when an animation gets baked |
 | `pbr` | `true` | build `_n` and `_s` textures for this sprite |
 | `skip_if_exists` | `false` | do nothing if a texture file for `sprite` already exists |
+| `size` | none | `[width, height]` of the sprite. Only needed when every layer is generated, otherwise the layers decide |
 
 `skip_if_exists` is for letting a pack ship a hand drawn texture instead. The file still has to be picked up by the atlas, which vanilla already does for anything in `textures/block/` and `textures/item/`.
 
@@ -50,7 +51,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 
 | field | default | what it does |
 |---|---|---|
-| `texture` | required | texture id, same format as in models |
+| `texture` | required | texture id, same format as in models. Leave it out on a `generate` layer |
 | `blend` | `"normal"` | `normal`, `multiply`, `add`, `screen`, `overlay`, `darken` or `lighten` |
 | `tint` | none | `"#RRGGBB"`, `"RRGGBB"` or an integer |
 | `opacity` | `1.0` | from `0.0` to `1.0` |
@@ -66,6 +67,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `region` | whole frame | `[x, y, w, h]`, only use this part of the texture, in its own pixels |
 | `offset` | none | `[x, y]`, draw the layer at its own size at this spot instead of stretching it over the sprite. Anything past the edge gets cut off |
 | `tile` | `false` | repeat the layer at its own size across the whole sprite, starting from `offset` if there is one |
+| `generate` | none | draw the layer instead of loading a texture, see below |
 
 Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. `palette`, `gradient_map` and `hsv` never touch alpha.
 
@@ -78,6 +80,27 @@ Texture sizes have to be powers of two with matching aspect ratios, and smaller 
 ```json
 { "texture": "minecraft:item/diamond", "region": [4, 4, 8, 8], "offset": [8, 0] }
 ```
+
+### Generated layers
+
+A layer can draw itself instead of using a texture. It's always the size of the sprite, so it needs at least one textured layer next to it or a `size` on the sprite.
+
+```json
+{ "generate": { "type": "outline", "color": "#3A1F0B" } }
+```
+
+| field | default | what it does |
+|---|---|---|
+| `type` | required | `solid`, `gradient`, `noise`, `outline` or `shadow` |
+| `color` | `"#000000"` | `solid`, `outline` and `shadow` |
+| `stops` | black to white | `gradient` and `noise`, list of `{ "at": 0.0, "color": "#RRGGBB" }` |
+| `direction` | `"vertical"` | `gradient` only, `vertical`, `horizontal`, `diagonal` or `radial` |
+| `seed` | `0` | `noise` only |
+| `scale` | `1` | `noise` only, size of the blobs in pixels. It wraps around the edges so it tiles on blocks |
+| `width` | `1` for `outline`, `0` for `shadow` | how far it spreads out from the pixels below |
+| `offset` | `[0, 0]` for `outline`, `[1, 1]` for `shadow` | `[x, y]`, shifts it |
+
+`outline` and `shadow` look at everything stacked below them and go underneath it, so they only show where it's see-through. They ignore `blend`, but `opacity` and `mask` still work. Generated layers have no `_n`/`_s` and count as flat there, and `outline` and `shadow` leave the maps alone.
 
 ## Animations
 
