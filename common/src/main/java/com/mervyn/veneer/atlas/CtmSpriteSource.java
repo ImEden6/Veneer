@@ -2,6 +2,8 @@ package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.VeneerConstants;
 import com.mervyn.veneer.composite.CtmTiles;
+import com.mervyn.veneer.composite.PbrType;
+import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import com.mervyn.veneer.pbr.VirtualPackResources;
 import com.mervyn.veneer.pbr.VirtualPbrResource;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -16,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceMetadata;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.StringRepresentable;
 import org.jetbrains.annotations.Nullable;
@@ -28,6 +31,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 public record CtmSpriteSource(Format format, Identifier sprite, Identifier base, Identifier border, Optional<Identifier> corner,
                               Optional<Integer> borderWidth) implements SpriteSource {
@@ -49,37 +54,51 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
 
     @Override
     public void run(ResourceManager resourceManager, Output output) {
-        Optional<Resource> base = resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(this.base));
-        Optional<Resource> border = resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(this.border));
-        Optional<Resource> corner = this.corner.flatMap(id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id)));
-        if (base.isEmpty() || border.isEmpty() || (this.corner.isPresent() && corner.isEmpty())) {
-            VeneerConstants.LOGGER.error("CTM {}: missing texture, needs {}, {}{}", sprite, this.base, this.border,
-                    this.corner.map(id -> " and " + id).orElse(""));
+        if (inputs().anyMatch(id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id)).isEmpty())) {
+            VeneerConstants.LOGGER.error("CTM {}: missing texture, needs {}", sprite,
+                    String.join(", ", inputs().map(Identifier::toString).toList()));
             return;
         }
 
+        List<PbrType> pbr = Stream.of(PbrType.values()).filter(type -> hasPbr(resourceManager, type)).toList();
         if (format == Format.ATHENA) {
             ATHENA.forEach((name, connection) -> {
-                Identifier id = sprite.withPath(sprite.getPath() + "_" + name);
-                output.add(id, loader -> tile(id, base.get(), border.get(), corner.orElse(null), connection));
+                Identifier id = withSuffix(sprite, "_" + name);
+                output.add(id, loader -> tile(resourceManager, id, connection));
+                for (PbrType type : pbr) {
+                    VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(withSuffix(id, type.suffix())),
+                            new TileRecipe(this, connection, type));
+                }
             });
             return;
         }
-        byte[] metadata = ("{\"fusion\": {\"type\": \"connecting\", \"layout\": \"" + format.fusionLayout + "\"}}")
-                .getBytes(StandardCharsets.UTF_8);
-        output.add(sprite, new Resource(VirtualPackResources.INSTANCE,
-                () -> new ByteArrayInputStream(sheet(base.get(), border.get(), corner.orElse(null))),
-                () -> ResourceMetadata.fromJsonStream(new ByteArrayInputStream(metadata))));
+
+        SheetRecipe sheet = new SheetRecipe(this, null);
+        output.add(sprite, sheet.build(resourceManager));
+        VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(sprite), sheet);
+        for (PbrType type : pbr) {
+            VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix())),
+                    new SheetRecipe(this, type));
+        }
+    }
+
+    private Stream<Identifier> inputs() {
+        return Stream.concat(Stream.of(base, border), corner.stream());
+    }
+
+    private boolean hasPbr(ResourceManager resourceManager, PbrType type) {
+        return VeneerPbrRegistry.resolve(() -> inputs().anyMatch(id ->
+                resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(withSuffix(id, type.suffix()))).isPresent()));
     }
 
     @Nullable
-    private SpriteContents tile(Identifier id, Resource base, Resource border, @Nullable Resource corner,
-                                CtmTiles.Connection connection) {
-        try (Inputs inputs = open(base, border, corner)) {
-            if (inputs == null) {
+    private SpriteContents tile(ResourceManager resourceManager, Identifier id, CtmTiles.Connection connection) {
+        try {
+            NativeImage tile = draw(resourceManager, null, inputs -> CtmTiles.tile(inputs.base, inputs.border, inputs.corner,
+                    inputs.borderWidth, connection));
+            if (tile == null) {
                 return null;
             }
-            NativeImage tile = CtmTiles.tile(inputs.base, inputs.border, inputs.corner, inputs.borderWidth, connection);
             return new SpriteContents(id, new FrameSize(tile.getWidth(), tile.getHeight()), tile, Optional.empty(),
                     List.of(), Optional.empty());
         } catch (Exception e) {
@@ -88,51 +107,75 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
         }
     }
 
-    private byte[] sheet(Resource base, Resource border, @Nullable Resource corner) throws IOException {
-        try (Inputs inputs = open(base, border, corner)) {
-            if (inputs == null) {
-                throw new IOException("Could not build CTM sheet " + sprite + ", see the errors above");
-            }
-            try (NativeImage sheet = CtmTiles.sheet(inputs.base, inputs.border, inputs.corner, inputs.borderWidth,
-                    format.columns, format.cells)) {
-                VeneerConstants.LOGGER.info("Built {} CTM sheet {} at {}x{}", format.getSerializedName(), sprite,
-                        sheet.getWidth(), sheet.getHeight());
-                return VirtualPbrResource.encode(sheet, sheet.getHeight());
-            }
+    @Nullable
+    NativeImage draw(ResourceManager resourceManager, @Nullable PbrType type, Function<Inputs, NativeImage> drawing)
+            throws IOException {
+        try (Inputs inputs = open(resourceManager, type)) {
+            return inputs == null ? null : drawing.apply(inputs);
         }
     }
 
     @Nullable
-    private Inputs open(Resource base, Resource border, @Nullable Resource corner) throws IOException {
-        Inputs inputs = new Inputs(read(base, this.base), read(border, this.border),
-                corner == null ? null : read(corner, this.corner.get()), 1);
-        if (inputs.base == null || inputs.border == null || (corner != null && inputs.corner == null)) {
+    private Inputs open(ResourceManager resourceManager, @Nullable PbrType type) throws IOException {
+        String suffix = type == null ? "" : type.suffix();
+        NativeImage base = read(resourceManager, withSuffix(this.base, suffix));
+        NativeImage border = read(resourceManager, withSuffix(this.border, suffix));
+        NativeImage corner = this.corner.isPresent() ? read(resourceManager, withSuffix(this.corner.get(), suffix)) : null;
+        Inputs inputs = new Inputs(base, border, corner, 1);
+
+        NativeImage any = Stream.of(base, border, corner).filter(image -> image != null).findFirst().orElse(null);
+        if (any == null || (type == null && (base == null || border == null || (this.corner.isPresent() && corner == null)))) {
             inputs.close();
             return null;
         }
-        int w = inputs.base.getWidth();
-        int h = inputs.base.getHeight();
-        if (!sameSize(inputs.border, w, h) || (inputs.corner != null && !sameSize(inputs.corner, w, h))) {
-            VeneerConstants.LOGGER.error("CTM {}: base, border and corner have to be the same size", sprite);
+        int w = any.getWidth();
+        int h = any.getHeight();
+        if (Stream.of(base, border, corner).anyMatch(image -> image != null && (image.getWidth() != w || image.getHeight() != h))) {
+            VeneerConstants.LOGGER.error("CTM {}: {}base, border and corner have to be the same size", sprite,
+                    type == null ? "" : type.suffix() + " maps for ");
             inputs.close();
             return null;
         }
-        return new Inputs(inputs.base, inputs.border, inputs.corner, borderWidth.orElse(Math.max(1, w / 16)));
+
+        int width = borderWidth.isPresent()
+                ? Math.max(1, borderWidth.get() * w / (type == null ? w : albedoWidth(resourceManager)))
+                : Math.max(1, w / 16);
+        return new Inputs(base != null ? base : neutral(w, h, type), border != null ? border : neutral(w, h, type),
+                this.corner.isPresent() && corner == null ? neutral(w, h, type) : corner, width);
+    }
+
+    private int albedoWidth(ResourceManager resourceManager) throws IOException {
+        try (NativeImage image = read(resourceManager, base)) {
+            if (image == null) {
+                throw new IOException("CTM " + sprite + ": cannot read " + base);
+            }
+            return image.getWidth();
+        }
+    }
+
+    private static NativeImage neutral(int width, int height, PbrType type) {
+        NativeImage image = new NativeImage(width, height, true);
+        image.fillRect(0, 0, width, height, ARGB.fromABGR(type.neutralAbgr()));
+        return image;
     }
 
     @Nullable
-    private NativeImage read(Resource resource, Identifier texture) throws IOException {
-        if (resource.metadata().getSection(AnimationMetadataSection.TYPE).isPresent()) {
+    private NativeImage read(ResourceManager resourceManager, Identifier texture) throws IOException {
+        Optional<Resource> resource = resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(texture));
+        if (resource.isEmpty()) {
+            return null;
+        }
+        if (resource.get().metadata().getSection(AnimationMetadataSection.TYPE).isPresent()) {
             VeneerConstants.LOGGER.error("CTM {}: {} is animated, CTM inputs have to be static", sprite, texture);
             return null;
         }
-        try (InputStream stream = resource.open()) {
+        try (InputStream stream = resource.get().open()) {
             return NativeImage.read(stream);
         }
     }
 
-    private static boolean sameSize(NativeImage image, int width, int height) {
-        return image.getWidth() == width && image.getHeight() == height;
+    private static Identifier withSuffix(Identifier id, String suffix) {
+        return id.withPath(id.getPath() + suffix);
     }
 
     @Override
@@ -140,18 +183,59 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
         return CODEC;
     }
 
-    private record Inputs(@Nullable NativeImage base, @Nullable NativeImage border, @Nullable NativeImage corner,
-                          int borderWidth) implements AutoCloseable {
+    record Inputs(@Nullable NativeImage base, @Nullable NativeImage border, @Nullable NativeImage corner,
+                  int borderWidth) implements AutoCloseable {
         @Override
         public void close() {
-            if (base != null) {
-                base.close();
+            Stream.of(base, border, corner).filter(image -> image != null).forEach(NativeImage::close);
+        }
+    }
+
+    record TileRecipe(CtmSpriteSource source, CtmTiles.Connection connection, PbrType type) implements VeneerPbrRegistry.Recipe {
+        @Nullable
+        @Override
+        public Resource build(ResourceManager resourceManager) {
+            try (NativeImage tile = source.draw(resourceManager, type, inputs -> CtmTiles.tile(inputs.base, inputs.border,
+                    inputs.corner, inputs.borderWidth, connection))) {
+                if (tile == null) {
+                    return null;
+                }
+                byte[] png = VirtualPbrResource.encode(tile, tile.getHeight());
+                return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png), ResourceMetadata.EMPTY_SUPPLIER);
+            } catch (IOException e) {
+                VeneerConstants.LOGGER.error("Failed to build {} CTM tile for {}", type, source.sprite, e);
+                return null;
             }
-            if (border != null) {
-                border.close();
+        }
+    }
+
+    record SheetRecipe(CtmSpriteSource source, @Nullable PbrType type) implements VeneerPbrRegistry.Recipe {
+        @Override
+        public Resource build(ResourceManager resourceManager) {
+            byte[] metadata = type != null ? "{}".getBytes(StandardCharsets.UTF_8)
+                    : ("{\"fusion\": {\"type\": \"connecting\", \"layout\": \"" + source.format.fusionLayout + "\"}}")
+                    .getBytes(StandardCharsets.UTF_8);
+            return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png(resourceManager)),
+                    () -> ResourceMetadata.fromJsonStream(new ByteArrayInputStream(metadata)));
+        }
+
+        private byte[] png(ResourceManager resourceManager) throws IOException {
+            NativeImage sheet = VeneerPbrRegistry.resolve(() -> {
+                try {
+                    return source.draw(resourceManager, type, inputs -> CtmTiles.sheet(inputs.base, inputs.border,
+                            inputs.corner, inputs.borderWidth, source.format.columns, source.format.cells));
+                } catch (IOException e) {
+                    VeneerConstants.LOGGER.error("Failed to build CTM sheet {}", source.sprite, e);
+                    return null;
+                }
+            });
+            if (sheet == null) {
+                throw new IOException("Could not build CTM sheet " + source.sprite + ", see the errors above");
             }
-            if (corner != null) {
-                corner.close();
+            try (sheet) {
+                VeneerConstants.LOGGER.info("Built {} CTM sheet {}{} at {}x{}", source.format.getSerializedName(), source.sprite,
+                        type == null ? "" : type.suffix(), sheet.getWidth(), sheet.getHeight());
+                return VirtualPbrResource.encode(sheet, sheet.getHeight());
             }
         }
     }
