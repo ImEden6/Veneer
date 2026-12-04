@@ -51,9 +51,10 @@ public final class CtmTiles {
         return tile;
     }
 
-    public static NativeImage tile(NativeImage base, NativeImage border, @Nullable NativeImage corner, int borderWidth,
-                                   Connection connection) {
-        return tile(base, border, corner, borderWidth, connection, connection, connection, connection);
+    public static NativeImage tile(NativeImage base, NativeImage border, @Nullable NativeImage corner, int borderWidth, int bits) {
+        return tile(base, border, corner, borderWidth,
+                Connection.of(bits, TOP, LEFT, TOP_LEFT), Connection.of(bits, TOP, RIGHT, TOP_RIGHT),
+                Connection.of(bits, BOTTOM, LEFT, BOTTOM_LEFT), Connection.of(bits, BOTTOM, RIGHT, BOTTOM_RIGHT));
     }
 
     public static NativeImage sheet(NativeImage base, NativeImage border, @Nullable NativeImage corner, int borderWidth,
@@ -66,10 +67,7 @@ public final class CtmTiles {
             if (cells[i] < 0) {
                 continue;
             }
-            int bits = cells[i];
-            try (NativeImage tile = tile(base, border, corner, borderWidth,
-                    Connection.of(bits, TOP, LEFT, TOP_LEFT), Connection.of(bits, TOP, RIGHT, TOP_RIGHT),
-                    Connection.of(bits, BOTTOM, LEFT, BOTTOM_LEFT), Connection.of(bits, BOTTOM, RIGHT, BOTTOM_RIGHT))) {
+            try (NativeImage tile = tile(base, border, corner, borderWidth, cells[i])) {
                 tile.copyRect(sheet, 0, 0, i % columns * w, i / columns * h, w, h, false, false);
             }
         }
@@ -77,12 +75,6 @@ public final class CtmTiles {
     }
 
     public record Connection(boolean vertical, boolean horizontal, boolean diagonal) {
-        public static final Connection NONE = new Connection(false, false, false);
-        public static final Connection VERTICAL = new Connection(true, false, false);
-        public static final Connection HORIZONTAL = new Connection(false, true, false);
-        public static final Connection INNER_CORNER = new Connection(true, true, false);
-        public static final Connection ALL = new Connection(true, true, true);
-
         static Connection of(int bits, int vertical, int horizontal, int diagonal) {
             return new Connection((bits & vertical) != 0, (bits & horizontal) != 0, (bits & diagonal) != 0);
         }
