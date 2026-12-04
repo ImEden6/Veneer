@@ -29,7 +29,7 @@ public class MultiPackResourceManagerMixin {
         if (cir.getReturnValue().isPresent()) {
             return;
         }
-        VeneerPbrRegistry.PbrRecipe recipe = VeneerPbrRegistry.get(location);
+        VeneerPbrRegistry.Recipe recipe = VeneerPbrRegistry.get(location);
         if (recipe == null) {
             return;
         }
