@@ -1,0 +1,138 @@
+package com.mervyn.veneer.atlas;
+
+import com.google.gson.JsonParser;
+import com.mervyn.veneer.TestPack;
+import com.mervyn.veneer.composite.PbrType;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class GenerateTest {
+    private static final int RED = 0xFFFF0000;
+    private static final int BLUE = 0xFF0000FF;
+    private static final Identifier BASE = Identifier.parse("minecraft:textures/block/base.png");
+
+    private static CompositeSpriteSource parse(String fields, String layers) {
+        return CompositeSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(
+                "{\"sprite\": \"veneer:block/out\"" + fields + ", \"layers\": [" + layers + "]}")).getOrThrow();
+    }
+
+    private static int[][] albedo(TestPack pack, String fields, String layers) {
+        CompositeSpriteSource.Albedo albedo = parse(fields, layers).compositeAlbedo(pack);
+        try {
+            int[][] pixels = new int[albedo.image().getHeight()][albedo.image().getWidth()];
+            for (int y = 0; y < pixels.length; y++) {
+                for (int x = 0; x < pixels[y].length; x++) {
+                    pixels[y][x] = albedo.image().getPixel(x, y);
+                }
+            }
+            return pixels;
+        } finally {
+            albedo.image().close();
+        }
+    }
+
+    private static TestPack dot() {
+        return new TestPack().png(BASE, 4, 4, (x, y) -> x == 1 && y == 1 ? RED : 0);
+    }
+
+    @Test
+    void solidUsesTheExplicitSize() {
+        int[][] out = albedo(new TestPack(), ", \"size\": [4, 2]", "{\"generate\": {\"type\": \"solid\", \"color\": \"#FF0000\"}}");
+        assertEquals(2, out.length);
+        assertEquals(4, out[0].length);
+        assertEquals(RED, out[1][3]);
+    }
+
+    @Test
+    void everyLayerGeneratedWithoutSizeFails() {
+        assertNull(parse("", "{\"generate\": {\"type\": \"solid\"}}").compositeAlbedo(new TestPack()));
+    }
+
+    @Test
+    void generatedLayersTakeTheSizeOfTheOthers() {
+        TestPack pack = new TestPack().png(BASE, 8, 8, (x, y) -> 0xFFFFFFFF);
+        int[][] out = albedo(pack, "", "{\"texture\": \"minecraft:block/base\"}, {\"generate\": {\"type\": \"solid\", \"color\": \"#0000FF\"}, \"blend\": \"multiply\"}");
+        assertEquals(8, out.length);
+        assertEquals(BLUE, out[7][7]);
+    }
+
+    @Test
+    void gradientRunsAlongItsDirection() {
+        int[][] out = albedo(new TestPack(), ", \"size\": [4, 4]", "{\"generate\": {\"type\": \"gradient\", \"direction\": \"horizontal\"}}");
+        assertTrue(ARGB.red(out[0][0]) < ARGB.red(out[0][3]));
+        assertEquals(out[0][2], out[3][2]);
+    }
+
+    @Test
+    void noiseDependsOnlyOnTheSeed() {
+        String layer = "{\"generate\": {\"type\": \"noise\", \"seed\": %d, \"scale\": 2}}";
+        int[][] a = albedo(new TestPack(), ", \"size\": [8, 8]", layer.formatted(1));
+        int[][] b = albedo(new TestPack(), ", \"size\": [8, 8]", layer.formatted(1));
+        int[][] c = albedo(new TestPack(), ", \"size\": [8, 8]", layer.formatted(2));
+        assertEquals(a[5][3], b[5][3]);
+        boolean differs = false;
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                assertEquals(a[y][x], b[y][x]);
+                differs |= a[y][x] != c[y][x];
+            }
+        }
+        assertTrue(differs);
+    }
+
+    @Test
+    void outlineGoesAroundWhatIsBelow() {
+        int[][] out = albedo(dot(), "", "{\"texture\": \"minecraft:block/base\"}, {\"generate\": {\"type\": \"outline\", \"color\": \"#0000FF\"}}");
+        assertEquals(RED, out[1][1]);
+        assertEquals(BLUE, out[0][1]);
+        assertEquals(BLUE, out[1][0]);
+        assertEquals(BLUE, out[2][1]);
+        assertEquals(BLUE, out[1][2]);
+        assertEquals(0, ARGB.alpha(out[0][0]));
+        assertEquals(0, ARGB.alpha(out[3][3]));
+    }
+
+    @Test
+    void shadowSitsUnderAndShifted() {
+        int[][] out = albedo(dot(), "", "{\"texture\": \"minecraft:block/base\"}, {\"generate\": {\"type\": \"shadow\"}, \"opacity\": 0.5}");
+        assertEquals(RED, out[1][1]);
+        assertEquals(128, ARGB.alpha(out[2][2]));
+        assertEquals(0, ARGB.alpha(out[2][1]));
+    }
+
+    @Test
+    void laterLayersSeeTheOutline() {
+        int[][] out = albedo(dot(), "", "{\"texture\": \"minecraft:block/base\"}, {\"generate\": {\"type\": \"outline\", \"color\": \"#0000FF\"}}, "
+                + "{\"generate\": {\"type\": \"shadow\"}}");
+        assertEquals(0xFF000000, out[2][3]);
+        assertEquals(BLUE, out[1][2]);
+    }
+
+    @Test
+    void textureAndGenerateAreExclusive() {
+        String both = "{\"sprite\": \"veneer:block/out\", \"layers\": [{\"texture\": \"minecraft:block/base\", \"generate\": {\"type\": \"solid\"}}]}";
+        String neither = "{\"sprite\": \"veneer:block/out\", \"layers\": [{\"blend\": \"multiply\"}]}";
+        assertTrue(CompositeSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(both)).isError());
+        assertTrue(CompositeSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(neither)).isError());
+    }
+
+    @Test
+    void generatedLayersCoverPbrWithNeutral() {
+        TestPack pack = new TestPack()
+                .png(BASE, 4, 4, (x, y) -> RED)
+                .png(Identifier.parse("minecraft:textures/block/base_s.png"), 4, 4, (x, y) -> 0xFF112233);
+        CompositeSpriteSource.PbrImage pbr = parse("", "{\"texture\": \"minecraft:block/base\"}, {\"generate\": {\"type\": \"solid\"}}")
+                .compositePbr(pack, PbrType.SPECULAR);
+        try {
+            assertEquals(ARGB.fromABGR(PbrType.SPECULAR.neutralAbgr()), pbr.image().getPixel(2, 2));
+        } finally {
+            pbr.image().close();
+        }
+    }
+}
