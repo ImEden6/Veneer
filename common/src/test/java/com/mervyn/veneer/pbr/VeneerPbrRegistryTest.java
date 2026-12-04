@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,7 +22,7 @@ class VeneerPbrRegistryTest {
     private static final Identifier PATH = Identifier.parse("veneer:textures/block/fancy_ore_n.png");
     private static final VeneerPbrRegistry.PbrRecipe RECIPE = new VeneerPbrRegistry.PbrRecipe(
             new CompositeSpriteSource(Identifier.parse("veneer:block/fancy_ore"), List.of(),
-                    new CompositeSettings(0, 64, true, InterpolationMode.AUTO, 1, false)),
+                    new CompositeSettings(0, 64, true, InterpolationMode.AUTO, 1, false, Optional.empty())),
             PbrType.NORMAL);
 
     @BeforeEach

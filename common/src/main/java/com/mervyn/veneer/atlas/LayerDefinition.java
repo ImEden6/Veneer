@@ -15,9 +15,10 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.regex.Pattern;
 
-public record LayerDefinition(Identifier texture, BlendMode blend, OptionalInt tint, Optional<Identifier> mask, boolean invertMask,
+public record LayerDefinition(Optional<Identifier> texture, BlendMode blend, OptionalInt tint, Optional<Identifier> mask, boolean invertMask,
                               boolean optional, float opacity, int rotate, boolean flipX, boolean flipY,
-                              ColorDefinition color, Optional<Animate> animate, Geometry geometry) {
+                              ColorDefinition color, Optional<Animate> animate, Geometry geometry,
+                              Optional<Generate> generate) {
     private static final Pattern HEX_RGB = Pattern.compile("#?[0-9a-fA-F]{6}");
 
     public static final Codec<Integer> TINT_CODEC = Codec.either(Codec.STRING, Codec.INT).comapFlatMap(
@@ -32,8 +33,8 @@ public record LayerDefinition(Identifier texture, BlendMode blend, OptionalInt t
     public static final Codec<LayerDefinition> CODEC = codec(Identifier.CODEC);
 
     public static Codec<LayerDefinition> codec(Codec<Identifier> textureCodec) {
-        return RecordCodecBuilder.create(instance -> instance.group(
-                textureCodec.fieldOf("texture").forGetter(LayerDefinition::texture),
+        return RecordCodecBuilder.<LayerDefinition>create(instance -> instance.group(
+                textureCodec.optionalFieldOf("texture").forGetter(LayerDefinition::texture),
                 BlendMode.CODEC.optionalFieldOf("blend", BlendMode.NORMAL).forGetter(LayerDefinition::blend),
                 TINT_CODEC.optionalFieldOf("tint")
                         .xmap(tint -> tint.map(OptionalInt::of).orElseGet(OptionalInt::empty),
@@ -48,8 +49,15 @@ public record LayerDefinition(Identifier texture, BlendMode blend, OptionalInt t
                 Codec.BOOL.optionalFieldOf("flip_y", false).forGetter(LayerDefinition::flipY),
                 ColorDefinition.CODEC.forGetter(LayerDefinition::color),
                 Animate.CODEC.optionalFieldOf("animate").forGetter(LayerDefinition::animate),
-                Geometry.CODEC.forGetter(LayerDefinition::geometry)
-        ).apply(instance, LayerDefinition::new));
+                Geometry.CODEC.forGetter(LayerDefinition::geometry),
+                Generate.CODEC.optionalFieldOf("generate").forGetter(LayerDefinition::generate)
+        ).apply(instance, LayerDefinition::new)).validate(layer -> layer.texture.isPresent() == layer.generate.isPresent()
+                ? DataResult.error(() -> "A layer needs either texture or generate, not both")
+                : DataResult.success(layer));
+    }
+
+    public String name() {
+        return texture.map(Identifier::toString).orElseGet(() -> "generated " + generate.orElseThrow().type().getSerializedName());
     }
 
     public Transform transform() {
