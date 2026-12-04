@@ -128,12 +128,9 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
             if (sources == null) {
                 return null;
             }
-            int width = 0;
-            int height = 0;
-            for (Source source : sources) {
-                width = Math.max(width, source.width());
-                height = Math.max(height, source.height());
-            }
+            FrameSize canvas = canvas(sources);
+            int width = canvas.width();
+            int height = canvas.height();
 
             AnimationMerger.Result merged = merge(sources);
             int frameCount = merged.uniqueFrames().size();
@@ -149,7 +146,7 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                             source.size().width(), source.size().height(),
                             layer.blend(), layer.tint(), source.mask(), layer.invertMask(),
                             sample.nextFrameIndex() * source.size().height(), sample.weight255(),
-                            layer.opacity(), layer.transform(), source.color()));
+                            layer.opacity(), layer.transform(), source.color(), layer.geometry()));
                 }
                 ImageCompositor.compositeInto(result, frame * height, width, height, specs);
             }
@@ -187,12 +184,11 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                 return null;
             }
             List<Companion> loaded = new ArrayList<>();
-            int width = 0;
-            int height = 0;
+            FrameSize canvas = canvas(sources);
+            int width = canvas.width();
+            int height = canvas.height();
             for (int i = 0; i < sources.size(); i++) {
                 Source source = sources.get(i);
-                width = Math.max(width, source.width());
-                height = Math.max(height, source.height());
                 Companion companion = null;
                 Optional<Resource> resource = companions.get(source.index());
                 if (resource.isPresent()) {
@@ -226,7 +222,8 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                             companion == null ? 0 : companion.size().height(),
                             sample.nextFrameIndex() * source.size().height(),
                             companion == null ? 0 : companion.yOffset(sample.nextFrameIndex()),
-                            sample.weight255(), source.layer().opacity(), source.layer().transform()));
+                            sample.weight255(), source.layer().opacity(), source.layer().transform(),
+                            source.layer().geometry()));
                 }
                 ImageCompositor.compositePbrInto(result, frame * height, width, height, type, specs);
             }
@@ -247,6 +244,22 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
             }
             opened.forEach(NativeImage::close);
         }
+    }
+
+    private static FrameSize canvas(List<Source> sources) {
+        int width = 0;
+        int height = 0;
+        for (Source source : sources) {
+            width = Math.max(width, source.width());
+            height = Math.max(height, source.height());
+        }
+        if (width == 0) {
+            for (Source source : sources) {
+                width = Math.max(width, source.layer().geometry().width(source.size().width()));
+                height = Math.max(height, source.layer().geometry().height(source.size().height()));
+            }
+        }
+        return new FrameSize(width, height);
     }
 
     private AnimationMerger.Result merge(List<Source> sources) {
@@ -429,11 +442,13 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                           ResourceMetadata metadata, FrameSize size, AnimationMerger.Timeline timeline,
                           ColorOps color) {
         int width() {
-            return mask == null ? size.width() : Math.max(size.width(), mask.getWidth());
+            int own = layer.geometry().fills() ? layer.geometry().width(size.width()) : 0;
+            return mask == null ? own : Math.max(own, mask.getWidth());
         }
 
         int height() {
-            return mask == null ? size.height() : Math.max(size.height(), mask.getHeight());
+            int own = layer.geometry().fills() ? layer.geometry().height(size.height()) : 0;
+            return mask == null ? own : Math.max(own, mask.getHeight());
         }
     }
 
