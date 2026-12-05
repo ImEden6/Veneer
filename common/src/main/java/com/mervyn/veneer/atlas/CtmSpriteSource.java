@@ -36,7 +36,8 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-public record CtmSpriteSource(Format format, Identifier sprite, Identifier base, Identifier border, Optional<Identifier> corner,
+public record CtmSpriteSource(Format format, Identifier sprite, Optional<Identifier> base, Optional<Identifier> border,
+                              Optional<Identifier> corner, Optional<Identifier> overlay,
                               Optional<Integer> borderWidth, Optional<Condition> when,
                               Optional<JsonObject> fusion) implements SpriteSource {
     private static final Codec<JsonObject> FUSION_EXTRA = ExtraCodecs.JSON.comapFlatMap(json -> {
@@ -52,15 +53,14 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
     public static final MapCodec<CtmSpriteSource> CODEC = RecordCodecBuilder.<CtmSpriteSource>mapCodec(instance -> instance.group(
             Format.CODEC.fieldOf("format").forGetter(CtmSpriteSource::format),
             Identifier.CODEC.fieldOf("sprite").forGetter(CtmSpriteSource::sprite),
-            Identifier.CODEC.fieldOf("base").forGetter(CtmSpriteSource::base),
-            Identifier.CODEC.fieldOf("border").forGetter(CtmSpriteSource::border),
+            Identifier.CODEC.optionalFieldOf("base").forGetter(CtmSpriteSource::base),
+            Identifier.CODEC.optionalFieldOf("border").forGetter(CtmSpriteSource::border),
             Identifier.CODEC.optionalFieldOf("corner").forGetter(CtmSpriteSource::corner),
+            Identifier.CODEC.optionalFieldOf("overlay").forGetter(CtmSpriteSource::overlay),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth),
             Condition.CODEC.optionalFieldOf("when").forGetter(CtmSpriteSource::when),
             FUSION_EXTRA.optionalFieldOf("fusion").forGetter(CtmSpriteSource::fusion)
-    ).apply(instance, CtmSpriteSource::new)).validate(source -> source.fusion.isPresent() && source.format.fusionLayout == null
-            ? DataResult.error(() -> "fusion only works with the fusion_* formats")
-            : DataResult.success(source));
+    ).apply(instance, CtmSpriteSource::new)).validate(CtmSpriteSource::check);
 
     private static final Map<String, Integer> ATHENA = Map.of(
             "particle", 0,
@@ -115,8 +115,29 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
         }
     }
 
+    private static DataResult<CtmSpriteSource> check(CtmSpriteSource source) {
+        if (source.fusion.isPresent() && source.format.fusionLayout == null) {
+            return DataResult.error(() -> "fusion only works with the fusion_* formats");
+        }
+        if (source.format.overlay()) {
+            return source.overlay.isPresent() && source.base.isEmpty() && source.border.isEmpty() && source.corner.isEmpty()
+                    ? DataResult.success(source)
+                    : DataResult.error(() -> source.format.getSerializedName() + " takes overlay, not base, border or corner");
+        }
+        return source.base.isPresent() && source.border.isPresent() && source.overlay.isEmpty()
+                ? DataResult.success(source)
+                : DataResult.error(() -> source.format.getSerializedName() + " needs base and border, and no overlay");
+    }
+
     private Stream<Identifier> inputs() {
-        return Stream.concat(Stream.of(base, border), corner.stream());
+        return Stream.of(base, border, corner, overlay).flatMap(Optional::stream);
+    }
+
+    NativeImage drawTile(Inputs inputs, int bits, @Nullable PbrType type) {
+        if (format.overlay()) {
+            return CtmTiles.overlay(inputs.border, inputs.borderWidth, bits, type == null ? 0 : ARGB.fromABGR(type.neutralAbgr()));
+        }
+        return CtmTiles.tile(inputs.base, inputs.border, inputs.corner, inputs.borderWidth, bits);
     }
 
     private boolean hasPbr(ResourceManager resourceManager, PbrType type) {
@@ -127,8 +148,7 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
     @Nullable
     private SpriteContents tile(ResourceManager resourceManager, Identifier id, int bits) {
         try {
-            NativeImage tile = draw(resourceManager, null, inputs -> CtmTiles.tile(inputs.base, inputs.border, inputs.corner,
-                    inputs.borderWidth, bits));
+            NativeImage tile = draw(resourceManager, null, inputs -> drawTile(inputs, bits, null));
             if (tile == null) {
                 return null;
             }
@@ -151,13 +171,15 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
     @Nullable
     private Inputs open(ResourceManager resourceManager, @Nullable PbrType type) throws IOException {
         String suffix = type == null ? "" : type.suffix();
-        NativeImage base = read(resourceManager, withSuffix(this.base, suffix));
-        NativeImage border = read(resourceManager, withSuffix(this.border, suffix));
+        NativeImage base = this.base.isPresent() ? read(resourceManager, withSuffix(this.base.get(), suffix)) : null;
+        Identifier edges = this.border.or(() -> overlay).orElseThrow();
+        NativeImage border = read(resourceManager, withSuffix(edges, suffix));
         NativeImage corner = this.corner.isPresent() ? read(resourceManager, withSuffix(this.corner.get(), suffix)) : null;
         Inputs inputs = new Inputs(base, border, corner, 1);
 
         NativeImage any = Stream.of(base, border, corner).filter(image -> image != null).findFirst().orElse(null);
-        if (any == null || (type == null && (base == null || border == null || (this.corner.isPresent() && corner == null)))) {
+        if (any == null || (type == null && ((this.base.isPresent() && base == null) || border == null
+                || (this.corner.isPresent() && corner == null)))) {
             inputs.close();
             return null;
         }
@@ -172,15 +194,16 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
 
         int width = borderWidth.isPresent()
                 ? Math.max(1, borderWidth.get() * w / (type == null ? w : albedoWidth(resourceManager)))
-                : Math.max(1, w / 16);
-        return new Inputs(base != null ? base : neutral(w, h, type), border != null ? border : neutral(w, h, type),
+                : Math.max(1, w / (format.overlay() ? 4 : 16));
+        return new Inputs(base != null || this.base.isEmpty() ? base : neutral(w, h, type), border != null ? border : neutral(w, h, type),
                 this.corner.isPresent() && corner == null ? neutral(w, h, type) : corner, width);
     }
 
     private int albedoWidth(ResourceManager resourceManager) throws IOException {
-        try (NativeImage image = read(resourceManager, base)) {
+        Identifier albedo = base.or(() -> overlay).orElseThrow();
+        try (NativeImage image = read(resourceManager, albedo)) {
             if (image == null) {
-                throw new IOException("CTM " + sprite + ": cannot read " + base);
+                throw new IOException("CTM " + sprite + ": cannot read " + albedo);
             }
             return image.getWidth();
         }
@@ -228,8 +251,7 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
         @Nullable
         @Override
         public Resource build(ResourceManager resourceManager) {
-            try (NativeImage tile = source.draw(resourceManager, type, inputs -> CtmTiles.tile(inputs.base, inputs.border,
-                    inputs.corner, inputs.borderWidth, bits))) {
+            try (NativeImage tile = source.draw(resourceManager, type, inputs -> source.drawTile(inputs, bits, type))) {
                 if (tile == null) {
                     return null;
                 }
@@ -261,8 +283,9 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
         private byte[] png(ResourceManager resourceManager) throws IOException {
             NativeImage sheet = VeneerPbrRegistry.resolve(() -> {
                 try {
-                    return source.draw(resourceManager, type, inputs -> CtmTiles.sheet(inputs.base, inputs.border,
-                            inputs.corner, inputs.borderWidth, source.format.columns, source.format.cells));
+                    return source.draw(resourceManager, type, inputs -> CtmTiles.sheet(inputs.border.getWidth(),
+                            inputs.border.getHeight(), source.format.columns, source.format.cells,
+                            bits -> source.drawTile(inputs, bits, type)));
                 } catch (IOException e) {
                     VeneerConstants.LOGGER.error("Failed to build CTM sheet {}", source.sprite, e);
                     return null;
@@ -290,6 +313,10 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
                 0xDD, -1, 0xD7, 0xF5, 0x57, 0xD5, 0xFD, 0x7F}),
         FUSION_COMPACT("compact", 5, new int[]{0x00, 0xFF, 0x11, 0x44, 0x55}),
         FUSION_PIECED("pieced", 5, new int[]{0x00, 0xFF, 0x11, 0x44, 0x55}),
+        FUSION_OVERLAY("overlay", 6, new int[]{
+                0x08, 0x10, 0x20, 0x14, 0x54, 0x50,
+                0x04, -1, 0x40, 0x15, 0x55, 0x51,
+                0x02, 0x01, 0x80, 0x05, 0x45, 0x41}),
         FUSION_HORIZONTAL("horizontal", 4, new int[]{0x00, 0x04, 0x44, 0x40}),
         FUSION_VERTICAL("vertical", 1, new int[]{0x00, 0x10, 0x11, 0x01}),
         FUSION_SIMPLE("simple", 4, new int[]{
@@ -304,6 +331,9 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
                 0x11, 0x1F, 0xFF, 0xF1, 0x1D, 0x74, 0x17, 0x5C,
                 0xF7, 0xDF, 0x77, 0xDD, 0x01, 0x07, 0xC7, 0xC1,
                 0x47, 0xD1, 0xC5, 0x71, 0xFD, 0x7F, 0x55}),
+        CONTINUITY_OVERLAY(null, 0, new int[]{
+                0x08, 0x10, 0x20, 0x14, 0x50, 0x54, 0x51, 0x04, 0x55,
+                0x40, 0x05, 0x41, 0x15, 0x45, 0x02, 0x01, 0x80}),
         CONTINUITY_COMPACT(null, 0, new int[]{0x00, 0xFF, 0x11, 0x44, 0x55}),
         CONTINUITY_HORIZONTAL(null, 0, new int[]{0x04, 0x44, 0x40, 0x00}),
         CONTINUITY_VERTICAL(null, 0, new int[]{0x01, 0x11, 0x10, 0x00}),
@@ -320,6 +350,10 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
             this.fusionLayout = fusionLayout;
             this.columns = columns;
             this.cells = cells;
+        }
+
+        boolean overlay() {
+            return this == FUSION_OVERLAY || this == CONTINUITY_OVERLAY;
         }
 
         boolean continuity() {
