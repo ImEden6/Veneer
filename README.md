@@ -44,6 +44,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `pbr` | `true` | build `_n` and `_s` textures for this sprite |
 | `skip_if_exists` | `false` | do nothing if a texture file for `sprite` already exists |
 | `size` | none | `[width, height]` of the sprite. Only needed when every layer is generated, otherwise the layers decide |
+| `when` | none | only build the sprite if this holds, see [Conditions](#conditions) |
 
 `skip_if_exists` is for letting a pack ship a hand drawn texture instead. The file still has to be picked up by the atlas, which vanilla already does for anything in `textures/block/` and `textures/item/`.
 
@@ -68,6 +69,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `offset` | none | `[x, y]`, draw the layer at its own size at this spot instead of stretching it over the sprite. Anything past the edge gets cut off |
 | `tile` | `false` | repeat the layer at its own size across the whole sprite, starting from `offset` if there is one |
 | `generate` | none | draw the layer instead of loading a texture, see below |
+| `when` | none | skip the layer unless this holds, see [Conditions](#conditions) |
 
 Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. `palette`, `gradient_map` and `hsv` never touch alpha.
 
@@ -212,6 +214,23 @@ A placeholder that's the whole value gets replaced by the arg as is, so it can b
 
 Templates can use other templates. In variants, `$self` works inside templates too, and you can pass `"$self"` as an arg.
 
+## Conditions
+
+`when` goes on a layer, a template call, a whole composite, variants or entity texture, or a `veneer:ctm` entry. If it doesn't hold, the layer gets skipped like a missing `optional` one, and a whole sprite just doesn't get made. For entity textures that means the original stays.
+
+```json
+{ "texture": "create:block/andesite_casing", "when": { "mod_loaded": "create" } }
+```
+
+| field | what it checks |
+|---|---|
+| `mod_loaded` | a mod id or a list of them, all have to be loaded |
+| `texture_exists` | a texture id or a list, all have to be real files in some resource pack. Veneer's own composites don't count |
+| `not` | another condition that has to fail |
+| `any_of` | a list of conditions, at least one has to hold |
+
+Put more than one field in the same object and they all have to hold.
+
 ## Connected textures
 
 `veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. It can make the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants, a tile sheet for [Fusion](https://github.com/SuperMartijn642/Fusion), or the numbered tiles [Continuity](https://github.com/PepperCode1/Continuity) reads from OptiFine-style `.properties`.
@@ -234,6 +253,7 @@ Templates can use other templates. In variants, `$self` works inside templates t
 | `border` | required | the texture with its full border, what a lone block looks like |
 | `corner` | none | what an inside corner looks like. Without it the outer corner of `border` gets used |
 | `border_width` | 1/16 of the width | how thick the border is in pixels, so `1` at 16x |
+| `when` | none | only make the tiles if this holds |
 
 All of them have to be the same size and not animated. Veneer only makes the textures, so the Athena side is still yours to write. Point `ctm_textures` in your `athena:ctm` model at the 5 sprites:
 
