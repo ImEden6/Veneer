@@ -34,6 +34,10 @@ public final class VeneerPbrRegistry {
         return RECIPES.get(texturePath);
     }
 
+    public static Map<Identifier, Recipe> recipes() {
+        return Map.copyOf(RECIPES);
+    }
+
     public static void remove(Identifier texturePath) {
         RECIPES.remove(texturePath);
         BUILT.remove(texturePath);

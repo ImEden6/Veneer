@@ -1,5 +1,6 @@
 package com.mervyn.veneer.mixin;
 
+import com.mervyn.veneer.dump.VeneerDump;
 import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ReloadableResourceManager;
@@ -21,6 +22,7 @@ public class ReloadableResourceManagerMixin {
         // the integrated server reloads its own data manager mid-session, which must not wipe client recipes
         if (type == PackType.CLIENT_RESOURCES) {
             VeneerPbrRegistry.clear();
+            VeneerDump.clear();
         }
     }
 }

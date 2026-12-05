@@ -2,6 +2,7 @@ package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.VeneerConstants;
 import com.mervyn.veneer.composite.Animate;
+import com.mervyn.veneer.dump.VeneerDump;
 import com.mervyn.veneer.composite.AnimationMerger;
 import com.mervyn.veneer.composite.ColorOps;
 import com.mervyn.veneer.composite.FrameLayerSpec;
@@ -61,6 +62,7 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
             VeneerConstants.LOGGER.warn("Sprite {}: metadata_source {} is out of range for {} layer(s), using the first layer",
                     sprite, settings.metadataSource(), inputs.size());
         }
+        VeneerDump.record(this);
         for (PbrType type : PbrType.values()) {
             Identifier path = TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix()));
             if (hasPbr(resourceManager, inputs, type)) {
