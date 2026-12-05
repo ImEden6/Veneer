@@ -188,6 +188,30 @@ You need `sources` or `sprites`, or both. Every sprite option from composite exc
 
 Matching looks at files, not at what other sprite sources added, so it can't pick up another composite. A wide prefix adds up fast too. The log says how many sprites and pixels each variants source added, and warns past 2048x2048 worth.
 
+## Templates
+
+If the same stack of layers keeps showing up, put it in `assets/<namespace>/veneer/templates/<name>.json` and fill in the parts that change with `$` placeholders:
+
+```json
+{
+  "defaults": { "color": "#FFFFFF" },
+  "layers": [
+    { "texture": "$base" },
+    { "texture": "mypack:block/ore_overlay", "tint": "$color" }
+  ]
+}
+```
+
+Then use it anywhere a layer goes, in composites, variants and entity textures. It gets swapped for its layers right there, so plain layers can go before and after it:
+
+```json
+{ "template": "mypack:ore", "args": { "base": "minecraft:block/deepslate", "color": "#E0B33B" } }
+```
+
+A placeholder that's the whole value gets replaced by the arg as is, so it can be a number, a list or a whole object too. Inside a longer string, like `"mypack:block/ore_$kind"`, the arg has to be plain text or a number. `defaults` covers args you leave out. A missing arg, an arg the template doesn't use or a missing template is an error and the sprite doesn't get built.
+
+Templates can use other templates. In variants, `$self` works inside templates too, and you can pass `"$self"` as an arg.
+
 ## Connected textures
 
 `veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. It can make the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants, a tile sheet for [Fusion](https://github.com/SuperMartijn642/Fusion), or the numbered tiles [Continuity](https://github.com/PepperCode1/Continuity) reads from OptiFine-style `.properties`.
