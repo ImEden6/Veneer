@@ -7,7 +7,9 @@ import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import com.mervyn.veneer.pbr.VirtualPackResources;
 import com.mervyn.veneer.pbr.VirtualPbrResource;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.google.gson.JsonObject;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -35,16 +37,30 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 public record CtmSpriteSource(Format format, Identifier sprite, Identifier base, Identifier border, Optional<Identifier> corner,
-                              Optional<Integer> borderWidth, Optional<Condition> when) implements SpriteSource {
-    public static final MapCodec<CtmSpriteSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                              Optional<Integer> borderWidth, Optional<Condition> when,
+                              Optional<JsonObject> fusion) implements SpriteSource {
+    private static final Codec<JsonObject> FUSION_EXTRA = ExtraCodecs.JSON.comapFlatMap(json -> {
+        if (!json.isJsonObject()) {
+            return DataResult.error(() -> "fusion has to be an object");
+        }
+        JsonObject object = json.getAsJsonObject();
+        return object.has("type") || object.has("layout")
+                ? DataResult.error(() -> "fusion can't set type or layout, those come from format")
+                : DataResult.success(object);
+    }, object -> object);
+
+    public static final MapCodec<CtmSpriteSource> CODEC = RecordCodecBuilder.<CtmSpriteSource>mapCodec(instance -> instance.group(
             Format.CODEC.fieldOf("format").forGetter(CtmSpriteSource::format),
             Identifier.CODEC.fieldOf("sprite").forGetter(CtmSpriteSource::sprite),
             Identifier.CODEC.fieldOf("base").forGetter(CtmSpriteSource::base),
             Identifier.CODEC.fieldOf("border").forGetter(CtmSpriteSource::border),
             Identifier.CODEC.optionalFieldOf("corner").forGetter(CtmSpriteSource::corner),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth),
-            Condition.CODEC.optionalFieldOf("when").forGetter(CtmSpriteSource::when)
-    ).apply(instance, CtmSpriteSource::new));
+            Condition.CODEC.optionalFieldOf("when").forGetter(CtmSpriteSource::when),
+            FUSION_EXTRA.optionalFieldOf("fusion").forGetter(CtmSpriteSource::fusion)
+    ).apply(instance, CtmSpriteSource::new)).validate(source -> source.fusion.isPresent() && source.format.fusionLayout == null
+            ? DataResult.error(() -> "fusion only works with the fusion_* formats")
+            : DataResult.success(source));
 
     private static final Map<String, Integer> ATHENA = Map.of(
             "particle", 0,
@@ -229,9 +245,15 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
     record SheetRecipe(CtmSpriteSource source, @Nullable PbrType type) implements VeneerPbrRegistry.Recipe {
         @Override
         public Resource build(ResourceManager resourceManager) {
-            byte[] metadata = type != null ? "{}".getBytes(StandardCharsets.UTF_8)
-                    : ("{\"fusion\": {\"type\": \"connecting\", \"layout\": \"" + source.format.fusionLayout + "\"}}")
-                    .getBytes(StandardCharsets.UTF_8);
+            JsonObject root = new JsonObject();
+            if (type == null) {
+                JsonObject fusion = new JsonObject();
+                fusion.addProperty("type", "connecting");
+                fusion.addProperty("layout", source.format.fusionLayout);
+                source.fusion.ifPresent(extra -> extra.entrySet().forEach(entry -> fusion.add(entry.getKey(), entry.getValue().deepCopy())));
+                root.add("fusion", fusion);
+            }
+            byte[] metadata = root.toString().getBytes(StandardCharsets.UTF_8);
             return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png(resourceManager)),
                     () -> ResourceMetadata.fromJsonStream(new ByteArrayInputStream(metadata)));
         }
