@@ -136,4 +136,29 @@ class CtmPbrTest {
         assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/3.png")).isPresent());
         assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/4.png")).isEmpty());
     }
+
+    @Test
+    void extraFusionKeysEndUpInTheSheetMetadata() throws IOException {
+        TestPack pack = pack();
+        CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "fusion_pieced", "sprite": "mypack:block/glass", "base": "mypack:block/glass_base", "border": "mypack:block/glass_border",
+                 "fusion": {"render_type": "cutout", "emissive": true}}"""))
+                .getOrThrow().run(pack, output);
+
+        Resource sheet = pack.getResource(Identifier.parse("mypack:textures/block/glass.png")).orElseThrow();
+        JsonElement fusion = sheet.metadata().getSection(FUSION).orElseThrow();
+        assertEquals("pieced", fusion.getAsJsonObject().get("layout").getAsString());
+        assertEquals("cutout", fusion.getAsJsonObject().get("render_type").getAsString());
+        assertTrue(fusion.getAsJsonObject().get("emissive").getAsBoolean());
+        assertEquals(20, image(sheet).getWidth());
+    }
+
+    @Test
+    void fusionKeysAreCheckedAgainstTheFormat() {
+        String base = "\"sprite\": \"mypack:block/glass\", \"base\": \"mypack:block/a\", \"border\": \"mypack:block/b\"";
+        assertTrue(CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(
+                "{\"format\": \"athena\", " + base + ", \"fusion\": {\"emissive\": true}}")).isError());
+        assertTrue(CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(
+                "{\"format\": \"fusion_full\", " + base + ", \"fusion\": {\"layout\": \"compact\"}}")).isError());
+    }
 }
