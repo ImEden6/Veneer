@@ -254,6 +254,7 @@ Put more than one field in the same object and they all have to hold.
 | `corner` | none | what an inside corner looks like. Without it the outer corner of `border` gets used |
 | `border_width` | 1/16 of the width | how thick the border is in pixels, so `1` at 16x |
 | `when` | none | only make the tiles if this holds |
+| `fusion` | none | Fusion formats only, extra keys for the sheet's `fusion` metadata |
 
 All of them have to be the same size and not animated. Veneer only makes the textures, so the Athena side is still yours to write. Point `ctm_textures` in your `athena:ctm` model at the 5 sprites:
 
@@ -273,11 +274,14 @@ For Fusion you get a single sprite with every tile in a grid and the `fusion` se
 |---|---|---|
 | `fusion_full` | `full` | 8x6 |
 | `fusion_compact` | `compact` | 5x1 |
+| `fusion_pieced` | `pieced` | 5x1 |
 | `fusion_simple` | `simple` | 4x4 |
 | `fusion_horizontal` | `horizontal` | 4x1 |
 | `fusion_vertical` | `vertical` | 1x4 |
 
-`fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway. `fusion_simple` doesn't know about diagonal neighbors, so it never draws inside corners.
+`fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway. `fusion_pieced` uses the same 5 tiles, but Fusion cuts them into quarters and puts every corner together on its own, so it looks like `fusion_full`.
+
+Anything else Fusion reads from the `fusion` section, like `render_type`, `emissive` or `connections`, goes in a `fusion` object on the `veneer:ctm` entry and gets copied over as is. `type` and `layout` come from `format`, so you can't set those there. `fusion_simple` doesn't know about diagonal neighbors, so it never draws inside corners.
 
 For Continuity, point `sprite` at the folder your `.properties` file sits in, like `mypack:optifine/ctm/glass`. Veneer hands out numbered tiles there in the order the method expects, and you write the `.properties` next to them yourself:
 
