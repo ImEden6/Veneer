@@ -2,6 +2,7 @@ package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.VeneerConstants;
 import com.mervyn.veneer.composite.PbrType;
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
@@ -23,7 +24,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public record VariantsSpriteSource(String suffix, Optional<Match> sources, List<Identifier> sprites,
-                                   List<Identifier> exclude, int maxSprites, List<LayerDefinition> layers,
+                                   List<Identifier> exclude, int maxSprites, List<Either<LayerDefinition, TemplateCall>> layers,
                                    CompositeSettings settings) implements SpriteSource {
     public static final Identifier SELF = VeneerConstants.id("variants/self");
     private static final long WARN_PIXELS = 2048L * 2048L;
@@ -39,7 +40,7 @@ public record VariantsSpriteSource(String suffix, Optional<Match> sources, List<
             Identifier.CODEC.listOf().optionalFieldOf("sprites", List.of()).forGetter(VariantsSpriteSource::sprites),
             Identifier.CODEC.listOf().optionalFieldOf("exclude", List.of()).forGetter(VariantsSpriteSource::exclude),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("max_sprites", 512).forGetter(VariantsSpriteSource::maxSprites),
-            ExtraCodecs.nonEmptyList(LayerDefinition.codec(SELF_OR_ID).listOf()).fieldOf("layers")
+            ExtraCodecs.nonEmptyList(TemplateCall.entry(LayerDefinition.codec(SELF_OR_ID)).listOf()).fieldOf("layers")
                     .forGetter(VariantsSpriteSource::layers),
             CompositeSettings.CODEC.forGetter(VariantsSpriteSource::settings)
     ).apply(instance, VariantsSpriteSource::new)).validate(source -> source.sources.isEmpty() && source.sprites.isEmpty()
@@ -79,10 +80,11 @@ public record VariantsSpriteSource(String suffix, Optional<Match> sources, List<
     }
 
     public CompositeSpriteSource expand(Identifier sprite) {
-        List<LayerDefinition> resolved = layers.stream()
-                .map(layer -> new LayerDefinition(layer.texture().map(texture -> self(texture, sprite)), layer.blend(), layer.tint(),
+        List<Either<LayerDefinition, TemplateCall>> resolved = layers.stream()
+                .map(entry -> entry.mapBoth(layer -> new LayerDefinition(layer.texture().map(texture -> self(texture, sprite)), layer.blend(), layer.tint(),
                         layer.mask().map(mask -> self(mask, sprite)), layer.invertMask(), layer.optional(),
-                        layer.opacity(), layer.rotate(), layer.flipX(), layer.flipY(), layer.color(), layer.animate(), layer.geometry(), layer.generate()))
+                        layer.opacity(), layer.rotate(), layer.flipX(), layer.flipY(), layer.color(), layer.animate(), layer.geometry(), layer.generate()),
+                        call -> call.withSelf(sprite)))
                 .toList();
         return new CompositeSpriteSource(sprite.withPath(sprite.getPath() + "_" + suffix), resolved, settings);
     }

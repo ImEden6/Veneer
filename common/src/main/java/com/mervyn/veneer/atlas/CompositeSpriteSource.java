@@ -10,6 +10,7 @@ import com.mervyn.veneer.composite.PbrFrameLayerSpec;
 import com.mervyn.veneer.composite.PbrType;
 import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -38,11 +39,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> layers,
+public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefinition, TemplateCall>> layers,
                                     CompositeSettings settings) implements SpriteSource {
     public static final MapCodec<CompositeSpriteSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Identifier.CODEC.fieldOf("sprite").forGetter(CompositeSpriteSource::sprite),
-            ExtraCodecs.nonEmptyList(LayerDefinition.CODEC.listOf()).fieldOf("layers").forGetter(CompositeSpriteSource::layers),
+            ExtraCodecs.nonEmptyList(TemplateCall.entry(LayerDefinition.CODEC).listOf()).fieldOf("layers").forGetter(CompositeSpriteSource::layers),
             CompositeSettings.CODEC.forGetter(CompositeSpriteSource::settings)
     ).apply(instance, CompositeSpriteSource::new));
 
@@ -52,11 +53,14 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
             VeneerConstants.LOGGER.debug("Skipping sprite {}: a texture file for it already exists", sprite);
             return;
         }
-        if (settings.metadataSource() >= layers.size()) {
-            VeneerConstants.LOGGER.warn("Sprite {}: metadata_source {} is out of range for {} layer(s), using the first layer",
-                    sprite, settings.metadataSource(), layers.size());
-        }
         List<Input> inputs = inputs(resourceManager);
+        if (inputs == null) {
+            return;
+        }
+        if (settings.metadataSource() >= inputs.size()) {
+            VeneerConstants.LOGGER.warn("Sprite {}: metadata_source {} is out of range for {} layer(s), using the first layer",
+                    sprite, settings.metadataSource(), inputs.size());
+        }
         for (PbrType type : PbrType.values()) {
             Identifier path = TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix()));
             if (hasPbr(resourceManager, inputs, type)) {
@@ -67,7 +71,8 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
     }
 
     public boolean hasPbr(ResourceManager resourceManager, PbrType type) {
-        return hasPbr(resourceManager, inputs(resourceManager), type);
+        List<Input> inputs = inputs(resourceManager);
+        return inputs != null && hasPbr(resourceManager, inputs, type);
     }
 
     private boolean hasPbr(ResourceManager resourceManager, List<Input> inputs, PbrType type) {
@@ -75,8 +80,14 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
                 .anyMatch(Optional::isPresent);
     }
 
+    @Nullable
     private List<Input> inputs(ResourceManager resourceManager) {
-        return layers.stream()
+        DataResult<List<LayerDefinition>> expanded = TemplateCall.expand(layers, resourceManager);
+        if (expanded.isError()) {
+            VeneerConstants.LOGGER.error("Sprite {}: {}", sprite, expanded.error().orElseThrow().message());
+            return null;
+        }
+        return expanded.getOrThrow().stream()
                 .map(layer -> new Input(layer,
                         layer.texture().flatMap(texture -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(texture))),
                         layer.mask().flatMap(mask -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(mask))),
@@ -120,7 +131,10 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
     }
 
     @Nullable
-    private Albedo albedo(List<Input> inputs) {
+    private Albedo albedo(@Nullable List<Input> inputs) {
+        if (inputs == null) {
+            return null;
+        }
         List<NativeImage> opened = new ArrayList<>();
         NativeImage result = null;
         try {
@@ -183,6 +197,9 @@ public record CompositeSpriteSource(Identifier sprite, List<LayerDefinition> lay
     public PbrImage compositePbr(ResourceManager resourceManager, PbrType type) {
         Identifier name = withSuffix(sprite, type.suffix());
         List<Input> inputs = inputs(resourceManager);
+        if (inputs == null) {
+            return null;
+        }
         List<Optional<Resource>> companions = companions(resourceManager, inputs, type);
         List<NativeImage> opened = new ArrayList<>();
         NativeImage result = null;
