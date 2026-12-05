@@ -70,6 +70,7 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
             ATHENA.forEach((name, bits) -> {
                 Identifier id = withSuffix(sprite, "_" + name);
                 output.add(id, loader -> tile(resourceManager, id, bits));
+                VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(id), new TileRecipe(this, bits, null));
                 for (PbrType type : pbr) {
                     VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(withSuffix(id, type.suffix())),
                             new TileRecipe(this, bits, type));
