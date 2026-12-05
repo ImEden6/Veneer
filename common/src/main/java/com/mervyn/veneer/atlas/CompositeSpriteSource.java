@@ -82,13 +82,19 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
 
     @Nullable
     private List<Input> inputs(ResourceManager resourceManager) {
+        if (!Condition.holds(settings.when(), resourceManager)) {
+            VeneerConstants.LOGGER.debug("Skipping sprite {}: its when doesn't hold", sprite);
+            return null;
+        }
         DataResult<List<LayerDefinition>> expanded = TemplateCall.expand(layers, resourceManager);
         if (expanded.isError()) {
             VeneerConstants.LOGGER.error("Sprite {}: {}", sprite, expanded.error().orElseThrow().message());
             return null;
         }
         return expanded.getOrThrow().stream()
-                .map(layer -> new Input(layer,
+                .map(layer -> !Condition.holds(layer.when(), resourceManager)
+                        ? new Input(layer, false, Optional.empty(), Optional.empty(), Map.of())
+                        : new Input(layer, true,
                         layer.texture().flatMap(texture -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(texture))),
                         layer.mask().flatMap(mask -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(mask))),
                         layer.color().textures().stream().distinct().collect(Collectors.toMap(id -> id,
@@ -353,6 +359,10 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
         List<Source> sources = new ArrayList<>();
         for (int i = 0; i < inputs.size(); i++) {
             Input input = inputs.get(i);
+            if (!input.active()) {
+                VeneerConstants.LOGGER.debug("Sprite {}: skipping layer {}, its when doesn't hold", sprite, input.layer().name());
+                continue;
+            }
             if (input.texture().isEmpty() && input.layer().optional() && input.layer().generate().isEmpty()) {
                 VeneerConstants.LOGGER.debug("Sprite {}: skipping optional layer {}", sprite, input.layer().name());
                 continue;
@@ -490,7 +500,7 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
     public record PbrImage(NativeImage image, @Nullable AnimationMetadataSection animation) {
     }
 
-    private record Input(LayerDefinition layer, Optional<Resource> texture, Optional<Resource> mask,
+    private record Input(LayerDefinition layer, boolean active, Optional<Resource> texture, Optional<Resource> mask,
                          Map<Identifier, Optional<Resource>> colorTextures) {
     }
 

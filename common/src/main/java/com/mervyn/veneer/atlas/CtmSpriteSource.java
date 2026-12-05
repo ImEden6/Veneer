@@ -35,14 +35,15 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 public record CtmSpriteSource(Format format, Identifier sprite, Identifier base, Identifier border, Optional<Identifier> corner,
-                              Optional<Integer> borderWidth) implements SpriteSource {
+                              Optional<Integer> borderWidth, Optional<Condition> when) implements SpriteSource {
     public static final MapCodec<CtmSpriteSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Format.CODEC.fieldOf("format").forGetter(CtmSpriteSource::format),
             Identifier.CODEC.fieldOf("sprite").forGetter(CtmSpriteSource::sprite),
             Identifier.CODEC.fieldOf("base").forGetter(CtmSpriteSource::base),
             Identifier.CODEC.fieldOf("border").forGetter(CtmSpriteSource::border),
             Identifier.CODEC.optionalFieldOf("corner").forGetter(CtmSpriteSource::corner),
-            ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth)
+            ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth),
+            Condition.CODEC.optionalFieldOf("when").forGetter(CtmSpriteSource::when)
     ).apply(instance, CtmSpriteSource::new));
 
     private static final Map<String, Integer> ATHENA = Map.of(
@@ -54,6 +55,10 @@ public record CtmSpriteSource(Format format, Identifier sprite, Identifier base,
 
     @Override
     public void run(ResourceManager resourceManager, Output output) {
+        if (!Condition.holds(when, resourceManager)) {
+            VeneerConstants.LOGGER.debug("Skipping CTM {}: its when doesn't hold", sprite);
+            return;
+        }
         if (inputs().anyMatch(id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id)).isEmpty())) {
             VeneerConstants.LOGGER.error("CTM {}: missing texture, needs {}", sprite,
                     String.join(", ", inputs().map(Identifier::toString).toList()));
