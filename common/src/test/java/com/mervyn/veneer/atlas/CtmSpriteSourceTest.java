@@ -5,6 +5,7 @@ import com.mojang.serialization.JsonOps;
 import com.mervyn.veneer.composite.CtmTiles;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -14,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CtmSpriteSourceTest {
+    private static final int STRAIGHT = CtmTiles.TOP | CtmTiles.RIGHT | CtmTiles.BOTTOM | CtmTiles.LEFT;
+
     @Test
     void parsesAthena() {
         CtmSpriteSource source = CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
@@ -60,8 +63,57 @@ class CtmSpriteSourceTest {
         assertEquals(5, CtmSpriteSource.Format.FUSION_COMPACT.columns);
     }
 
+    @Test
+    void simpleLayoutHasEveryStraightConnectionOnce() {
+        Set<Integer> sides = new HashSet<>();
+        for (int cell : CtmSpriteSource.Format.FUSION_SIMPLE.cells) {
+            int straight = cell & STRAIGHT;
+            assertTrue(sides.add(straight), "duplicate cell " + cell);
+            assertEquals(reduce(straight | 0xAA), cell);
+        }
+        assertEquals(16, sides.size());
+    }
+
+    @Test
+    void lineLayoutsOnlyConnectAlongTheirAxis() {
+        int horizontal = CtmTiles.LEFT | CtmTiles.RIGHT;
+        int vertical = CtmTiles.TOP | CtmTiles.BOTTOM;
+        assertLine(CtmSpriteSource.Format.FUSION_HORIZONTAL.cells, horizontal);
+        assertLine(CtmSpriteSource.Format.CONTINUITY_HORIZONTAL.cells, horizontal);
+        assertLine(CtmSpriteSource.Format.FUSION_VERTICAL.cells, vertical);
+        assertLine(CtmSpriteSource.Format.CONTINUITY_VERTICAL.cells, vertical);
+
+        int[] hv = CtmSpriteSource.Format.CONTINUITY_HORIZONTAL_VERTICAL.cells;
+        int[] vh = CtmSpriteSource.Format.CONTINUITY_VERTICAL_HORIZONTAL.cells;
+        assertEquals(7, hv.length);
+        assertEquals(7, vh.length);
+        for (int i = 0; i < 4; i++) {
+            assertEquals(CtmSpriteSource.Format.CONTINUITY_HORIZONTAL.cells[i], hv[i]);
+            assertEquals(CtmSpriteSource.Format.CONTINUITY_VERTICAL.cells[i], vh[i]);
+        }
+        for (int i = 0; i < 3; i++) {
+            assertEquals(CtmSpriteSource.Format.CONTINUITY_VERTICAL.cells[i], hv[4 + i]);
+            assertEquals(CtmSpriteSource.Format.CONTINUITY_HORIZONTAL.cells[i], vh[4 + i]);
+        }
+    }
+
+    @Test
+    void continuityCompactMatchesFusionCompact() {
+        assertEquals(Arrays.toString(CtmSpriteSource.Format.FUSION_COMPACT.cells),
+                Arrays.toString(CtmSpriteSource.Format.CONTINUITY_COMPACT.cells));
+    }
+
+    private static void assertLine(int[] cells, int axis) {
+        Set<Integer> seen = new HashSet<>();
+        for (int cell : cells) {
+            assertEquals(0, cell & ~axis);
+            assertTrue(seen.add(cell));
+        }
+        assertEquals(4, seen.size());
+    }
+
     private static int reduce(int bits) {
-        int out = bits & (CtmTiles.TOP | CtmTiles.RIGHT | CtmTiles.BOTTOM | CtmTiles.LEFT);
+        int out = bits & STRAIGHT;
         out |= diagonal(bits, CtmTiles.TOP, CtmTiles.RIGHT, CtmTiles.TOP_RIGHT);
         out |= diagonal(bits, CtmTiles.BOTTOM, CtmTiles.RIGHT, CtmTiles.BOTTOM_RIGHT);
         out |= diagonal(bits, CtmTiles.BOTTOM, CtmTiles.LEFT, CtmTiles.BOTTOM_LEFT);

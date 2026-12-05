@@ -121,4 +121,19 @@ class CtmPbrTest {
         assertEquals(BASE_NORMAL, image(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/26_n.png")).orElseThrow()).getRGB(1, 1));
         assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/26_s.png")).isEmpty());
     }
+
+    @Test
+    void continuityHorizontalServesFourTiles() throws IOException {
+        TestPack pack = pack();
+        CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "continuity_horizontal", "sprite": "mypack:optifine/ctm/glass", "base": "mypack:block/glass_base", "border": "mypack:block/glass_border"}"""))
+                .getOrThrow().run(pack, output);
+
+        assertEquals(0xFFFFFFFF, image(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/0.png")).orElseThrow()).getRGB(0, 1));
+        BufferedImage middle = image(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/1.png")).orElseThrow());
+        assertEquals(0xFF000000, middle.getRGB(0, 1));
+        assertEquals(0xFFFFFFFF, middle.getRGB(1, 0));
+        assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/3.png")).isPresent());
+        assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/4.png")).isEmpty());
+    }
 }
