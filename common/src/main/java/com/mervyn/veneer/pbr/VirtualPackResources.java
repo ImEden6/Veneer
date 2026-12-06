@@ -15,8 +15,8 @@ import java.io.InputStream;
 import java.util.Optional;
 import java.util.Set;
 
-final class VirtualPackResources implements PackResources {
-    static final VirtualPackResources INSTANCE = new VirtualPackResources();
+public final class VirtualPackResources implements PackResources {
+    public static final VirtualPackResources INSTANCE = new VirtualPackResources();
 
     private final PackLocationInfo location = new PackLocationInfo(VeneerConstants.MOD_ID + "_virtual",
             Component.literal(VeneerConstants.MOD_NAME), PackSource.BUILT_IN, Optional.empty());
