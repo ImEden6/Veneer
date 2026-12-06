@@ -161,4 +161,37 @@ class CtmPbrTest {
         assertTrue(CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(
                 "{\"format\": \"fusion_full\", " + base + ", \"fusion\": {\"layout\": \"compact\"}}")).isError());
     }
+
+    @Test
+    void continuityOverlayServesSeventeenTiles() throws IOException {
+        TestPack pack = pack();
+        CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "continuity_overlay", "sprite": "mypack:optifine/ctm/grass", "overlay": "mypack:block/glass_border"}"""))
+                .getOrThrow().run(pack, output);
+
+        BufferedImage left = image(pack.getResource(Identifier.parse("mypack:optifine/ctm/grass/9.png")).orElseThrow());
+        assertEquals(0xFFFFFFFF, left.getRGB(0, 2));
+        assertEquals(0, left.getRGB(3, 2));
+        assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/grass/16.png")).isPresent());
+        assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/grass/17.png")).isEmpty());
+        assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/grass/9_n.png")).isEmpty());
+    }
+
+    @Test
+    void fusionOverlaySheetIsSixByThree() throws IOException {
+        TestPack pack = pack().png(Identifier.parse("mypack:textures/block/glass_border_n.png"), 4, 4, (x, y) -> BASE_NORMAL);
+        CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "fusion_overlay", "sprite": "mypack:block/grass_overlay", "overlay": "mypack:block/glass_border"}"""))
+                .getOrThrow().run(pack, output);
+
+        Resource sheet = pack.getResource(Identifier.parse("mypack:textures/block/grass_overlay.png")).orElseThrow();
+        assertEquals("overlay", sheet.metadata().getSection(FUSION).orElseThrow().getAsJsonObject().get("layout").getAsString());
+        BufferedImage image = image(sheet);
+        assertEquals(24, image.getWidth());
+        assertEquals(12, image.getHeight());
+        assertEquals(0, image.getRGB(5, 5));
+        BufferedImage normals = image(pack.getResource(Identifier.parse("mypack:textures/block/grass_overlay_n.png")).orElseThrow());
+        assertEquals(BASE_NORMAL, normals.getRGB(16, 4));
+        assertEquals(ARGB.fromABGR(PbrType.NORMAL.neutralAbgr()), normals.getRGB(17, 5));
+    }
 }

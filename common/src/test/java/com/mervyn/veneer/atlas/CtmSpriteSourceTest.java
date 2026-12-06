@@ -130,4 +130,33 @@ class CtmSpriteSourceTest {
         assertTrue(CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
                 {"format": "optifine", "sprite": "mypack:block/glass", "base": "mypack:block/a", "border": "mypack:block/b"}""")).isError());
     }
+
+    @Test
+    void overlayLayoutsHaveTheSame17Pieces() {
+        Set<Integer> fusion = new HashSet<>();
+        for (int cell : CtmSpriteSource.Format.FUSION_OVERLAY.cells) {
+            if (cell >= 0) {
+                assertTrue(fusion.add(cell), "duplicate cell " + cell);
+            }
+        }
+        Set<Integer> continuity = new HashSet<>();
+        for (int cell : CtmSpriteSource.Format.CONTINUITY_OVERLAY.cells) {
+            assertTrue(continuity.add(cell), "duplicate cell " + cell);
+            boolean corner = (cell & STRAIGHT) == 0;
+            assertTrue(corner ? Integer.bitCount(cell) == 1 : (cell & ~STRAIGHT) == 0, "cell " + cell);
+        }
+        assertEquals(17, continuity.size());
+        assertEquals(continuity, fusion);
+        assertEquals(18, CtmSpriteSource.Format.FUSION_OVERLAY.cells.length);
+    }
+
+    @Test
+    void overlayFormatsTakeOnlyAnOverlay() {
+        assertTrue(CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "continuity_overlay", "sprite": "mypack:block/a", "overlay": "mypack:block/grass_edge"}""")).isSuccess());
+        assertTrue(CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "continuity_overlay", "sprite": "mypack:block/a", "overlay": "mypack:block/o", "base": "mypack:block/b"}""")).isError());
+        assertTrue(CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "continuity", "sprite": "mypack:block/a", "overlay": "mypack:block/o"}""")).isError());
+    }
 }
