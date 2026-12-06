@@ -137,8 +137,19 @@ public record TemplateCall(Identifier template, Map<String, JsonElement> args, O
         if (parsed.isError()) {
             return DataResult.error(() -> "template " + template + ": " + parsed.error().orElseThrow().message());
         }
+        Optional<Identifier> self = Optional.empty();
+        if (args.containsKey(SELF)) {
+            JsonElement arg = args.get(SELF);
+            DataResult<Identifier> id = arg.isJsonPrimitive() ? Identifier.read(arg.getAsString())
+                    : DataResult.error(() -> "self has to be a texture id, got " + arg);
+            if (id.isError()) {
+                return DataResult.error(() -> "template " + template + ": " + id.error().orElseThrow().message());
+            }
+            self = id.result();
+        }
+        Optional<Identifier> caller = self;
         List<Either<LayerDefinition, TemplateCall>> entries = parsed.getOrThrow().stream()
-                .map(entry -> entry.mapRight(call -> args.containsKey(SELF) ? call.withSelf(Identifier.parse(args.get(SELF).getAsString())) : call))
+                .map(entry -> entry.mapRight(call -> caller.map(call::withSelf).orElse(call)))
                 .toList();
         return expand(entries, resourceManager, depth + 1);
     }

@@ -118,4 +118,12 @@ class TemplateCallTest {
         albedo.image().close();
         assertTrue(albedo.metadata().getSection(TextureMetadataSection.TYPE).orElseThrow().blur());
     }
+
+    @Test
+    void badSelfArgIsAnErrorNotACrash() {
+        TestPack pack = pack().json(Identifier.parse("mypack:veneer/templates/outer.json"), """
+                {"layers": [{"template": "mypack:ore", "args": {"base": "minecraft:block/stone"}}]}""");
+        assertNull(parse("{\"template\": \"mypack:outer\", \"args\": {\"self\": \"Bad Name\"}}").compositeAlbedo(pack));
+        assertNull(parse("{\"template\": \"mypack:outer\", \"args\": {\"self\": {}}}").compositeAlbedo(pack));
+    }
 }
