@@ -3,6 +3,7 @@ package com.mervyn.veneer.atlas;
 import com.google.gson.JsonParser;
 import com.mervyn.veneer.TestPack;
 import com.mojang.serialization.JsonOps;
+import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,7 @@ import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TemplateCallTest {
     private static final int GRAY = 0xFF808080;
@@ -103,5 +105,17 @@ class TemplateCallTest {
         TestPack pack = pack().json(Identifier.parse("mypack:veneer/textures/entity/thing.json"), """
                 {"layers": [{"template": "mypack:ore", "args": {"base": "minecraft:block/stone", "color": "#FF0000"}}]}""");
         assertEquals(RED, TestPack.pixel(pack.getResource(Identifier.parse("mypack:textures/entity/thing.png")).orElseThrow(), 0, 0));
+    }
+
+    @Test
+    void metadataSourceCountsEntriesNotExpandedLayers() {
+        TestPack pack = pack().png(Identifier.parse("mypack:textures/block/shade.png"), 0x80000000);
+        pack.mcmeta(Identifier.parse("mypack:textures/block/shade.png"), "{\"texture\": {\"blur\": true}}");
+        CompositeSpriteSource source = CompositeSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"sprite": "mypack:block/out", "metadata_source": 1, "layers": [
+                  {"template": "mypack:ore", "args": {"base": "minecraft:block/stone"}}, {"texture": "mypack:block/shade"}]}""")).getOrThrow();
+        CompositeSpriteSource.Albedo albedo = source.compositeAlbedo(pack);
+        albedo.image().close();
+        assertTrue(albedo.metadata().getSection(TextureMetadataSection.TYPE).orElseThrow().blur());
     }
 }

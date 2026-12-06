@@ -130,4 +130,16 @@ class GeometryTest {
             pbr.image().close();
         }
     }
+
+    @Test
+    void sizeHasToBeAPowerOfTwo() {
+        assertTrue(CompositeSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"sprite": "mypack:block/out", "size": [24, 24], "layers": [{"generate": {"type": "solid", "color": "#FF0000"}}]}""")).isError());
+    }
+
+    @Test
+    void scrollPastMaxFramesFails() {
+        TestPack pack = new TestPack().png(BASE, 128, 128, (x, y) -> GRAY);
+        assertNull(parse("{\"texture\": \"minecraft:block/base\", \"animate\": {\"type\": \"scroll\", \"dx\": 1}}").compositeAlbedo(pack));
+    }
 }

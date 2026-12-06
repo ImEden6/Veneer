@@ -58,9 +58,9 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
         if (inputs == null) {
             return;
         }
-        if (settings.metadataSource() >= inputs.size()) {
+        if (settings.metadataSource() >= layers.size()) {
             VeneerConstants.LOGGER.warn("Sprite {}: metadata_source {} is out of range for {} layer(s), using the first layer",
-                    sprite, settings.metadataSource(), inputs.size());
+                    sprite, settings.metadataSource(), layers.size());
         }
         VeneerDump.record(this);
         for (PbrType type : PbrType.values()) {
@@ -93,15 +93,30 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
             VeneerConstants.LOGGER.error("Sprite {}: {}", sprite, expanded.error().orElseThrow().message());
             return null;
         }
-        return expanded.getOrThrow().stream()
-                .map(layer -> !Condition.holds(layer.when(), resourceManager)
-                        ? new Input(layer, false, Optional.empty(), Optional.empty(), Map.of())
-                        : new Input(layer, true,
-                        layer.texture().flatMap(texture -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(texture))),
-                        layer.mask().flatMap(mask -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(mask))),
-                        layer.color().textures().stream().distinct().collect(Collectors.toMap(id -> id,
-                                id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id))))))
+        List<LayerDefinition> expandedLayers = expanded.getOrThrow();
+        int metadata = metadataIndex(resourceManager);
+        return IntStream.range(0, expandedLayers.size())
+                .mapToObj(i -> {
+                    LayerDefinition layer = expandedLayers.get(i);
+                    return !Condition.holds(layer.when(), resourceManager)
+                            ? new Input(layer, false, i == metadata, Optional.empty(), Optional.empty(), Map.of())
+                            : new Input(layer, true, i == metadata,
+                            layer.texture().flatMap(texture -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(texture))),
+                            layer.mask().flatMap(mask -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(mask))),
+                            layer.color().textures().stream().distinct().collect(Collectors.toMap(id -> id,
+                                    id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id)))));
+                })
                 .toList();
+    }
+
+    private int metadataIndex(ResourceManager resourceManager) {
+        int entry = settings.metadataSource();
+        if (entry >= layers.size()) {
+            return 0;
+        }
+        int start = TemplateCall.expand(layers.subList(0, entry), resourceManager).result().map(List::size).orElse(0);
+        int end = TemplateCall.expand(layers.subList(0, entry + 1), resourceManager).result().map(List::size).orElse(0);
+        return end > start ? start : 0;
     }
 
     private static List<Optional<Resource>> companions(ResourceManager resourceManager, List<Input> inputs, PbrType type) {
@@ -182,7 +197,7 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
             }
 
             Source base = sources.stream()
-                    .filter(source -> source.index() == settings.metadataSource())
+                    .filter(source -> inputs.get(source.index()).metadata())
                     .findFirst()
                     .orElse(sources.get(0));
             AnimationMetadataSection animation = merged.isAnimated() ? AnimationMerger.toMetadata(merged, width, height) : null;
@@ -347,10 +362,17 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
 
     private static Companion animateCompanion(Companion companion, Source albedo, List<NativeImage> opened) {
         Optional<Animate> animate = albedo.layer().animate().filter(Animate::movesPixels);
-        if (animate.isEmpty() || companion.image().getHeight() != companion.size().height()) {
+        if (animate.isEmpty()) {
             return companion;
         }
-        NativeImage strip = animate.get().strip(companion.image(), albedo.timeline().frames().size(),
+        NativeImage frame = companion.image();
+        if (frame.getHeight() != companion.size().height()) {
+            VeneerConstants.LOGGER.warn("{} of a scrolling layer is animated, scrolling its first frame", albedo.layer().name());
+            frame = new NativeImage(companion.size().width(), companion.size().height(), true);
+            opened.add(frame);
+            companion.image().copyRect(frame, 0, 0, 0, 0, frame.getWidth(), frame.getHeight(), false, false);
+        }
+        NativeImage strip = animate.get().strip(frame, albedo.timeline().frames().size(),
                 albedo.size().width(), albedo.size().height());
         opened.add(strip);
         return new Companion(strip, companion.size());
@@ -424,6 +446,11 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
         if (animation == null && layer.animate().isPresent()) {
             Animate animate = layer.animate().get();
             int count = animate.frameCount(image.getWidth(), image.getHeight());
+            if (count > settings.maxFrames()) {
+                VeneerConstants.LOGGER.error("Sprite {}: animating {} needs {} frames, more than max_frames {}. Raise max_frames, set frames or use a bigger dx/dy",
+                        sprite, layer.name(), count, settings.maxFrames());
+                return null;
+            }
             NativeImage strip = animate.strip(image, count, image.getWidth(), image.getHeight());
             opened.add(strip);
             List<AnimationMerger.Frame> frames = IntStream.range(0, count)
@@ -502,7 +529,7 @@ public record CompositeSpriteSource(Identifier sprite, List<Either<LayerDefiniti
     public record PbrImage(NativeImage image, @Nullable AnimationMetadataSection animation) {
     }
 
-    private record Input(LayerDefinition layer, boolean active, Optional<Resource> texture, Optional<Resource> mask,
+    private record Input(LayerDefinition layer, boolean active, boolean metadata, Optional<Resource> texture, Optional<Resource> mask,
                          Map<Identifier, Optional<Resource>> colorTextures) {
     }
 
