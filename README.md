@@ -37,13 +37,13 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 |---|---|---|
 | `sprite` | required | id of the sprite that comes out |
 | `layers` | required | list of layers, at least one |
-| `metadata_source` | `0` | index of the layer whose other `.mcmeta` sections get carried over |
+| `metadata_source` | `0` | index of the layer whose other `.mcmeta` sections get carried over. A template call counts as one entry, its first layer is used |
 | `max_frames` | `64` | cap on unique animation frames |
 | `interpolation` | `"auto"` | `"auto"` or `"ignore"` |
 | `interpolation_step` | `1` | ticks between samples when an animation gets baked |
 | `pbr` | `true` | build `_n` and `_s` textures for this sprite |
 | `skip_if_exists` | `false` | do nothing if a texture file for `sprite` already exists |
-| `size` | none | `[width, height]` of the sprite. Only needed when every layer is generated, otherwise the layers decide |
+| `size` | none | `[width, height]` of the sprite, powers of two. Only needed when every layer is generated, otherwise the layers decide |
 | `when` | none | only build the sprite if this holds, see [Conditions](#conditions) |
 
 `skip_if_exists` is for letting a pack ship a hand drawn texture instead. The file still has to be picked up by the atlas, which vanilla already does for anything in `textures/block/` and `textures/item/`.
@@ -133,7 +133,7 @@ The catch is that loops which don't divide into each other get long fast. Vanill
 | `min`, `max` | `0.0`, `1.0` | `pulse` and `flicker`, range of the value. Brightness can go over 1 |
 | `seed` | `0` | `flicker` only |
 
-`pulse` goes from `min` up to `max` and back down over the loop. `flicker` picks a random value per frame, and the same seed always gives the same flicker. If you leave `frames` out, `scroll` uses however many it takes to get back to the start and the other two use 16.
+`pulse` goes from `min` up to `max` and back down over the loop. `flicker` picks a random value per frame, and the same seed always gives the same flicker. If you leave `frames` out, `scroll` uses however many it takes to get back to the start and the other two use 16. A scroll that needs more than `max_frames` is an error instead of a jumpy loop, so a 1px scroll on a 128x texture needs `max_frames` of 128.
 
 `_n` and `_s` scroll along with the texture. Only static textures can be animated, putting `animate` on one that already has an `.mcmeta` animation is an error.
 
@@ -178,7 +178,7 @@ It takes the same fields as composite minus `sprite`, since the file path alread
 }
 ```
 
-That gives you `minecraft:block/stone_frozen`, `minecraft:block/dirt_frozen` and so on. `$self` works in `texture` and `mask` and gets swapped for each matched sprite.
+That gives you `minecraft:block/stone_frozen`, `minecraft:block/dirt_frozen` and so on. `$self` works in `texture`, `mask`, `palette` and `gradient_map` and gets swapped for each matched sprite.
 
 | field | default | what it does |
 |---|---|---|
@@ -256,7 +256,7 @@ Put more than one field in the same object and they all have to hold.
 | `border` | required | the texture with its full border, what a lone block looks like. Not for overlays |
 | `overlay` | overlays only | what spills over from the neighbor, drawn all around the edges. See below |
 | `corner` | none | what an inside corner looks like. Without it the outer corner of `border` gets used |
-| `border_width` | 1/16 of the width, 1/4 for overlays | how thick the border is in pixels, so `1` at 16x |
+| `border_width` | 1/16 of the width, 1/4 for overlays | how thick the border is in pixels, so `1` at 16x. Capped at half the tile |
 | `when` | none | only make the tiles if this holds |
 | `fusion` | none | Fusion formats only, extra keys for the sheet's `fusion` metadata |
 
