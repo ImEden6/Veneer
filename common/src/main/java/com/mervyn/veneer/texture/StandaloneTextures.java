@@ -10,6 +10,7 @@ import com.mervyn.veneer.pbr.VirtualPbrResource;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.client.renderer.texture.atlas.SpriteSource;
+import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -30,6 +31,7 @@ import java.util.stream.Collectors;
 
 public final class StandaloneTextures {
     private static final Map<ResourceManager, Definitions> DEFINITIONS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Identifier, Animation> ANIMATIONS = new ConcurrentHashMap<>();
 
     private StandaloneTextures() {
     }
@@ -50,7 +52,7 @@ public final class StandaloneTextures {
             if (exists && definition.settings().skipIfExists()) {
                 return Optional.empty();
             }
-            return definitions.build(location, () -> albedo(definition.source(texture), resourceManager));
+            return definitions.build(location, () -> albedo(location, definition.source(texture), resourceManager));
         }
         if (exists) {
             return Optional.empty();
@@ -68,15 +70,24 @@ public final class StandaloneTextures {
     }
 
     @Nullable
-    private static Resource albedo(CompositeSpriteSource source, ResourceManager resourceManager) {
+    public static Animation animation(Identifier location) {
+        return ANIMATIONS.get(location);
+    }
+
+    public static void clear() {
+        ANIMATIONS.clear();
+    }
+
+    @Nullable
+    private static Resource albedo(Identifier location, CompositeSpriteSource source, ResourceManager resourceManager) {
         CompositeSpriteSource.Albedo albedo = source.compositeAlbedo(resourceManager);
         if (albedo == null) {
             return null;
         }
         try {
             if (albedo.animation() != null) {
-                VeneerConstants.LOGGER.warn("{} came out animated, but only atlas textures animate. Keeping the first frame",
-                        source.sprite());
+                ANIMATIONS.put(location, new Animation(VirtualPbrResource.encode(albedo.image(), albedo.image().getHeight()),
+                        albedo.width(), albedo.height(), albedo.animation()));
             }
             ResourceMetadata metadata = albedo.metadata().getSection(TextureMetadataSection.TYPE)
                     .map(section -> ResourceMetadata.of(TextureMetadataSection.TYPE, section))
@@ -114,6 +125,9 @@ public final class StandaloneTextures {
     private static Resource resource(NativeImage image, int height, ResourceMetadata metadata) throws IOException {
         byte[] png = VirtualPbrResource.encode(image, height);
         return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png), () -> metadata);
+    }
+
+    public record Animation(byte[] png, int frameWidth, int frameHeight, AnimationMetadataSection metadata) {
     }
 
     private static final class Definitions {

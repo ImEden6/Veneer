@@ -8,7 +8,8 @@
     "TextureAtlasAccessor",
     "AnimationStateAccessor",
     "IrisPbrSpriteAccessor",
-    "IrisPbrAtlasMixin"
+    "IrisPbrAtlasMixin",
+    "SimpleTextureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

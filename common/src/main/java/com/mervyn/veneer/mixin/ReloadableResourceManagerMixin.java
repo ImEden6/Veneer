@@ -2,6 +2,7 @@ package com.mervyn.veneer.mixin;
 
 import com.mervyn.veneer.dump.VeneerDump;
 import com.mervyn.veneer.pbr.VeneerPbrRegistry;
+import com.mervyn.veneer.texture.StandaloneTextures;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import org.spongepowered.asm.mixin.Final;
@@ -23,6 +24,7 @@ public class ReloadableResourceManagerMixin {
         if (type == PackType.CLIENT_RESOURCES) {
             VeneerPbrRegistry.clear();
             VeneerDump.clear();
+            StandaloneTextures.clear();
         }
     }
 }
