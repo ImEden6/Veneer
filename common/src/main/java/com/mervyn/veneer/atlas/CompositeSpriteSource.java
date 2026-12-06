@@ -8,7 +8,6 @@ import com.mervyn.veneer.composite.PbrFrameLayerSpec;
 import com.mervyn.veneer.composite.PbrType;
 import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.client.renderer.texture.SpriteContents;
@@ -30,37 +29,30 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public record CompositeSpriteSource(ResourceLocation sprite, List<LayerDefinition> layers, int metadataSource,
-                                    int maxFrames, boolean pbr, InterpolationMode interpolation,
-                                    int interpolationStep, boolean skipIfExists) implements SpriteSource {
+public record CompositeSpriteSource(ResourceLocation sprite, List<LayerDefinition> layers,
+                                    CompositeSettings settings) implements SpriteSource {
     public static final MapCodec<CompositeSpriteSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             ResourceLocation.CODEC.fieldOf("sprite").forGetter(CompositeSpriteSource::sprite),
             ExtraCodecs.nonEmptyList(LayerDefinition.CODEC.listOf()).fieldOf("layers").forGetter(CompositeSpriteSource::layers),
-            ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("metadata_source", 0).forGetter(CompositeSpriteSource::metadataSource),
-            ExtraCodecs.POSITIVE_INT.optionalFieldOf("max_frames", 64).forGetter(CompositeSpriteSource::maxFrames),
-            Codec.BOOL.optionalFieldOf("pbr", true).forGetter(CompositeSpriteSource::pbr),
-            InterpolationMode.CODEC.optionalFieldOf("interpolation", InterpolationMode.AUTO)
-                    .forGetter(CompositeSpriteSource::interpolation),
-            ExtraCodecs.POSITIVE_INT.optionalFieldOf("interpolation_step", 1).forGetter(CompositeSpriteSource::interpolationStep),
-            Codec.BOOL.optionalFieldOf("skip_if_exists", false).forGetter(CompositeSpriteSource::skipIfExists)
+            CompositeSettings.CODEC.forGetter(CompositeSpriteSource::settings)
     ).apply(instance, CompositeSpriteSource::new));
 
     public static SpriteSourceType TYPE;
 
     @Override
     public void run(ResourceManager resourceManager, Output output) {
-        if (skipIfExists && resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(sprite)).isPresent()) {
+        if (settings.skipIfExists() && resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(sprite)).isPresent()) {
             VeneerConstants.LOGGER.debug("Skipping sprite {}: a texture file for it already exists", sprite);
             return;
         }
-        if (metadataSource >= layers.size()) {
+        if (settings.metadataSource() >= layers.size()) {
             VeneerConstants.LOGGER.warn("Sprite {}: metadata_source {} is out of range for {} layer(s), using the first layer",
-                    sprite, metadataSource, layers.size());
+                    sprite, settings.metadataSource(), layers.size());
         }
         List<Input> inputs = inputs(resourceManager);
         for (PbrType type : PbrType.values()) {
             ResourceLocation path = TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix()));
-            if (pbr && VeneerPbrRegistry.resolve(() -> companions(resourceManager, inputs, type)).stream().anyMatch(Optional::isPresent)) {
+            if (settings.pbr() && VeneerPbrRegistry.resolve(() -> companions(resourceManager, inputs, type)).stream().anyMatch(Optional::isPresent)) {
                 VeneerPbrRegistry.register(path, new VeneerPbrRegistry.PbrRecipe(this, type));
             }
         }
@@ -122,7 +114,7 @@ public record CompositeSpriteSource(ResourceLocation sprite, List<LayerDefinitio
             }
 
             Source base = sources.stream()
-                    .filter(source -> source.index() == metadataSource)
+                    .filter(source -> source.index() == settings.metadataSource())
                     .findFirst()
                     .orElse(sources.get(0));
             AnimationMetadataSection animation = merged.isAnimated() ? AnimationMerger.toMetadata(merged, width, height) : null;
@@ -217,7 +209,8 @@ public record CompositeSpriteSource(ResourceLocation sprite, List<LayerDefinitio
     }
 
     private AnimationMerger.Result merge(List<Source> sources) {
-        return AnimationMerger.merge(sources.stream().map(Source::timeline).toList(), maxFrames, interpolation, interpolationStep);
+        return AnimationMerger.merge(sources.stream().map(Source::timeline).toList(), settings.maxFrames(),
+                settings.interpolation(), settings.interpolationStep());
     }
 
     @Nullable
