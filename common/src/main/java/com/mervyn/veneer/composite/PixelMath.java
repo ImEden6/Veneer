@@ -1,5 +1,6 @@
 package com.mervyn.veneer.composite;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.util.FastColor;
 
 public final class PixelMath {
@@ -76,5 +77,17 @@ public final class PixelMath {
 
     private static int scale(int channel, int factor) {
         return (channel * factor + 127) / 255;
+    }
+
+    public static int argb(NativeImage image, int x, int y) {
+        return swap(image.getPixelRGBA(x, y));
+    }
+
+    public static void setArgb(NativeImage image, int x, int y, int argb) {
+        image.setPixelRGBA(x, y, swap(argb));
+    }
+
+    public static int swap(int color) {
+        return color & 0xFF00FF00 | color >> 16 & 0xFF | (color & 0xFF) << 16;
     }
 }
