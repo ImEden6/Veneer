@@ -16,6 +16,7 @@
 - `fusion_pieced` ctm format, and a `fusion` object on `veneer:ctm` for extra Fusion keys like `render_type` or `connections`
 - `fusion_overlay` and `continuity_overlay` ctm formats, built from one `overlay` texture
 - `levels` and `contrast` color options on layers
+- animated entity and other standalone textures actually animate now instead of keeping the first frame
 
 ## 0.1.1
 

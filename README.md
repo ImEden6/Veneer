@@ -156,7 +156,8 @@ It takes the same fields as composite minus `sprite`, since the file path alread
 
 - If the texture already exists, the composite replaces it. A layer pointing at that same texture reads the original from the pack, so the example above works.
 - `skip_if_exists` flips that, the pack's own file wins.
-- `blur` and `clamp` in the `metadata_source` layer's `.mcmeta` carry over. Animation doesn't, vanilla doesn't animate these, so you get the first frame and a warning.
+- `blur` and `clamp` in the `metadata_source` layer's `.mcmeta` carry over.
+- Animated results animate too, frame timing and interpolation included. Vanilla doesn't animate these textures, so Veneer ticks them itself. Anything else reading the PNG directly sees the first frame. `_n`/`_s` stay on their first frame.
 - `_n` and `_s` work like they do for sprites.
 - Don't use this for block or item textures. The atlas finds those by listing files, so it won't see these. Use `veneer:composite` there.
 
