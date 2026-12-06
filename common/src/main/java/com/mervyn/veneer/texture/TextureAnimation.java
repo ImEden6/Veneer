@@ -28,6 +28,9 @@ public final class TextureAnimation implements AutoCloseable {
         this.width = width;
         this.height = height;
         int count = strip.getHeight() / height;
+        if (count == 0) {
+            throw new IllegalArgumentException("strip is shorter than one " + width + "x" + height + " frame");
+        }
         int[][] frames = metadata.frames()
                 .map(list -> list.stream()
                         .filter(frame -> frame.index() >= 0 && frame.index() < count)
@@ -51,9 +54,20 @@ public final class TextureAnimation implements AutoCloseable {
     }
 
     public static TextureAnimation load(StandaloneTextures.Animation animation) throws IOException {
+        NativeImage strip;
         try (InputStream stream = new ByteArrayInputStream(animation.png())) {
-            return new TextureAnimation(NativeImage.read(stream), animation.frameWidth(), animation.frameHeight(), animation.metadata());
+            strip = NativeImage.read(stream);
         }
+        try {
+            return new TextureAnimation(strip, animation.frameWidth(), animation.frameHeight(), animation.metadata());
+        } catch (RuntimeException e) {
+            strip.close();
+            throw e;
+        }
+    }
+
+    public boolean fits(GpuTexture texture) {
+        return texture.getWidth(0) == width && texture.getHeight(0) == height;
     }
 
     public void tick(GpuTexture texture) {

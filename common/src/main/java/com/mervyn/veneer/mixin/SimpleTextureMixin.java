@@ -37,9 +37,13 @@ public abstract class SimpleTextureMixin extends ReloadableTexture implements Ti
         if (animation == null) {
             return;
         }
+        if (veneer$pending != null) {
+            veneer$pending.close();
+            veneer$pending = null;
+        }
         try {
             veneer$pending = TextureAnimation.load(animation);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             VeneerConstants.LOGGER.error("Failed to load the animation of {}", resourceId(), e);
         }
     }
@@ -49,12 +53,24 @@ public abstract class SimpleTextureMixin extends ReloadableTexture implements Ti
         super.apply(contents);
         veneer$animation = veneer$pending;
         veneer$pending = null;
+        if (veneer$animation != null && !veneer$animation.fits(texture)) {
+            VeneerConstants.LOGGER.error("Animation of {} doesn't match its {}x{} texture, keeping it still", resourceId(),
+                    texture.getWidth(0), texture.getHeight(0));
+            veneer$animation.close();
+            veneer$animation = null;
+        }
     }
 
     @Override
     public void tick() {
         if (veneer$animation != null && texture != null) {
-            veneer$animation.tick(texture);
+            try {
+                veneer$animation.tick(texture);
+            } catch (RuntimeException e) {
+                VeneerConstants.LOGGER.error("Stopping the animation of {}", resourceId(), e);
+                veneer$animation.close();
+                veneer$animation = null;
+            }
         }
     }
 
