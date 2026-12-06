@@ -201,4 +201,15 @@ class CtmPbrTest {
         parse("fusion_compact").run(pack, output);
         assertTrue(pack.getResource(Identifier.parse("mypack:textures/block/glass_n.png")).isEmpty());
     }
+
+    @Test
+    void continuityTilesExistBeforeTheSourceRuns() {
+        TestPack pack = pack();
+        CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "continuity_compact", "sprite": "mypack:optifine/ctm/glass", "base": "mypack:block/glass_base", "border": "mypack:block/glass_border"}"""))
+                .getOrThrow().prepare(pack);
+        assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/4.png")).isPresent());
+        assertTrue(pack.getResource(Identifier.parse("mypack:optifine/ctm/glass/4_n.png")).isPresent());
+        assertTrue(added.isEmpty());
+    }
 }

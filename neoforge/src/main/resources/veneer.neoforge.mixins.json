@@ -9,7 +9,8 @@
     "AnimationStateAccessor",
     "IrisPbrSpriteAccessor",
     "IrisPbrAtlasMixin",
-    "SimpleTextureMixin"
+    "SimpleTextureMixin",
+    "SpriteSourceListMixin"
   ],
   "injectors": {
     "defaultRequire": 1
