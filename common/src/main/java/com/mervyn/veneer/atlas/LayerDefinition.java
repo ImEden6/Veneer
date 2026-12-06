@@ -26,21 +26,25 @@ public record LayerDefinition(ResourceLocation texture, BlendMode blend, Optiona
         default -> DataResult.error(() -> "Invalid rotate " + degrees + ": expected 0, 90, 180 or 270");
     });
 
-    public static final Codec<LayerDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            ResourceLocation.CODEC.fieldOf("texture").forGetter(LayerDefinition::texture),
-            BlendMode.CODEC.optionalFieldOf("blend", BlendMode.NORMAL).forGetter(LayerDefinition::blend),
-            TINT_CODEC.optionalFieldOf("tint")
-                    .xmap(tint -> tint.map(OptionalInt::of).orElseGet(OptionalInt::empty),
-                            tint -> tint.isPresent() ? Optional.of(tint.getAsInt()) : Optional.<Integer>empty())
-                    .forGetter(LayerDefinition::tint),
-            ResourceLocation.CODEC.optionalFieldOf("mask").forGetter(LayerDefinition::mask),
-            Codec.BOOL.optionalFieldOf("invert_mask", false).forGetter(LayerDefinition::invertMask),
-            Codec.BOOL.optionalFieldOf("optional", false).forGetter(LayerDefinition::optional),
-            Codec.floatRange(0.0F, 1.0F).optionalFieldOf("opacity", 1.0F).forGetter(LayerDefinition::opacity),
-            ROTATE_CODEC.optionalFieldOf("rotate", 0).forGetter(LayerDefinition::rotate),
-            Codec.BOOL.optionalFieldOf("flip_x", false).forGetter(LayerDefinition::flipX),
-            Codec.BOOL.optionalFieldOf("flip_y", false).forGetter(LayerDefinition::flipY)
-    ).apply(instance, LayerDefinition::new));
+    public static final Codec<LayerDefinition> CODEC = codec(ResourceLocation.CODEC);
+
+    public static Codec<LayerDefinition> codec(Codec<ResourceLocation> textureCodec) {
+        return RecordCodecBuilder.create(instance -> instance.group(
+                textureCodec.fieldOf("texture").forGetter(LayerDefinition::texture),
+                BlendMode.CODEC.optionalFieldOf("blend", BlendMode.NORMAL).forGetter(LayerDefinition::blend),
+                TINT_CODEC.optionalFieldOf("tint")
+                        .xmap(tint -> tint.map(OptionalInt::of).orElseGet(OptionalInt::empty),
+                                tint -> tint.isPresent() ? Optional.of(tint.getAsInt()) : Optional.<Integer>empty())
+                        .forGetter(LayerDefinition::tint),
+                textureCodec.optionalFieldOf("mask").forGetter(LayerDefinition::mask),
+                Codec.BOOL.optionalFieldOf("invert_mask", false).forGetter(LayerDefinition::invertMask),
+                Codec.BOOL.optionalFieldOf("optional", false).forGetter(LayerDefinition::optional),
+                Codec.floatRange(0.0F, 1.0F).optionalFieldOf("opacity", 1.0F).forGetter(LayerDefinition::opacity),
+                ROTATE_CODEC.optionalFieldOf("rotate", 0).forGetter(LayerDefinition::rotate),
+                Codec.BOOL.optionalFieldOf("flip_x", false).forGetter(LayerDefinition::flipX),
+                Codec.BOOL.optionalFieldOf("flip_y", false).forGetter(LayerDefinition::flipY)
+        ).apply(instance, LayerDefinition::new));
+    }
 
     public Transform transform() {
         return new Transform(rotate, flipX, flipY);
