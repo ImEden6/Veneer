@@ -14,6 +14,7 @@
 - `when` conditions on layers, template calls and whole sprites: `mod_loaded`, `texture_exists`, `not`, `any_of`
 - `/veneer dump` writes everything Veneer made to `veneer-dump/` as a resource pack layout, maps and mcmeta included
 - `fusion_pieced` ctm format, and a `fusion` object on `veneer:ctm` for extra Fusion keys like `render_type` or `connections`
+- `fusion_overlay` and `continuity_overlay` ctm formats, built from one `overlay` texture
 
 ## 0.1.1
 

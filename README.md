@@ -249,10 +249,11 @@ Put more than one field in the same object and they all have to hold.
 |---|---|---|
 | `format` | required | `athena`, a Fusion layout or a Continuity method, see below |
 | `sprite` | required | for Athena the tiles come out as `<sprite>_particle`, `_vertical`, `_horizontal`, `_center` and `_empty`. For Fusion it's the one sheet. For Continuity it's the folder the tiles go in |
-| `base` | required | the texture with no border, what the middle of a big wall looks like |
-| `border` | required | the texture with its full border, what a lone block looks like |
+| `base` | required | the texture with no border, what the middle of a big wall looks like. Not for overlays |
+| `border` | required | the texture with its full border, what a lone block looks like. Not for overlays |
+| `overlay` | overlays only | what spills over from the neighbor, drawn all around the edges. See below |
 | `corner` | none | what an inside corner looks like. Without it the outer corner of `border` gets used |
-| `border_width` | 1/16 of the width | how thick the border is in pixels, so `1` at 16x |
+| `border_width` | 1/16 of the width, 1/4 for overlays | how thick the border is in pixels, so `1` at 16x |
 | `when` | none | only make the tiles if this holds |
 | `fusion` | none | Fusion formats only, extra keys for the sheet's `fusion` metadata |
 
@@ -278,6 +279,7 @@ For Fusion you get a single sprite with every tile in a grid and the `fusion` se
 | `fusion_simple` | `simple` | 4x4 |
 | `fusion_horizontal` | `horizontal` | 4x1 |
 | `fusion_vertical` | `vertical` | 1x4 |
+| `fusion_overlay` | `overlay` | 6x3 |
 
 `fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway. `fusion_pieced` uses the same 5 tiles, but Fusion cuts them into quarters and puts every corner together on its own, so it looks like `fusion_full`.
 
@@ -293,12 +295,19 @@ For Continuity, point `sprite` at the folder your `.properties` file sits in, li
 | `continuity_vertical` | `vertical` | `0-3` |
 | `continuity_horizontal_vertical` | `horizontal+vertical` | `0-6` |
 | `continuity_vertical_horizontal` | `vertical+horizontal` | `0-6` |
+| `continuity_overlay` | `overlay` | `0-16` |
 
 ```properties
 method=ctm
 tiles=0-46
 matchBlocks=mypack:glass
 ```
+
+### Overlays
+
+`fusion_overlay` and `continuity_overlay` are for stuff that spills onto the blocks next to it, like grass creeping over the top edge of dirt. Instead of `base` and `border` they take one `overlay` texture: the spill-over drawn along all four edges, see-through in the middle. Each tile keeps only the edges and corners it needs and leaves the rest see-through, and the mod stacks them on the neighbor's face. `border_width` is how far in from the edge a strip reaches, and the default of a quarter of the texture suits most overlays.
+
+Which blocks get the overlay is set in the Fusion model or the Continuity `.properties` (`connectTiles` or `connectBlocks`), same as with hand-drawn overlay tiles.
 
 The tiles only exist while the block atlas is loaded, so put the `veneer:ctm` entry in `assets/minecraft/atlases/blocks.json`.
 
