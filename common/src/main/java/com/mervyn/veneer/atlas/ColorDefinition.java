@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> gradientMap, Optional<ColorOps.Hsv> hsv,
@@ -28,13 +29,22 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
             Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("value", 1.0F).forGetter(ColorOps.Hsv::value)
     ).apply(instance, ColorOps.Hsv::new));
 
-    public static final MapCodec<ColorDefinition> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-            Palette.CODEC.optionalFieldOf("palette").forGetter(ColorDefinition::palette),
-            Gradient.CODEC.optionalFieldOf("gradient_map").forGetter(ColorDefinition::gradientMap),
-            HSV_CODEC.optionalFieldOf("hsv").forGetter(ColorDefinition::hsv),
-            Levels.CODEC.optionalFieldOf("levels").forGetter(ColorDefinition::levels),
-            Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("contrast").forGetter(ColorDefinition::contrast)
-    ).apply(instance, ColorDefinition::new));
+    public static final MapCodec<ColorDefinition> CODEC = codec(Identifier.CODEC);
+
+    static MapCodec<ColorDefinition> codec(Codec<Identifier> textureCodec) {
+        return RecordCodecBuilder.mapCodec(instance -> instance.group(
+                Palette.codec(textureCodec).optionalFieldOf("palette").forGetter(ColorDefinition::palette),
+                Gradient.codec(textureCodec).optionalFieldOf("gradient_map").forGetter(ColorDefinition::gradientMap),
+                HSV_CODEC.optionalFieldOf("hsv").forGetter(ColorDefinition::hsv),
+                Levels.CODEC.optionalFieldOf("levels").forGetter(ColorDefinition::levels),
+                Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("contrast").forGetter(ColorDefinition::contrast)
+        ).apply(instance, ColorDefinition::new));
+    }
+
+    ColorDefinition mapTextures(UnaryOperator<Identifier> mapper) {
+        return new ColorDefinition(palette.map(palette -> new Palette(mapper.apply(palette.key()), mapper.apply(palette.target()))),
+                gradientMap.map(gradient -> new Gradient(gradient.texture().map(mapper), gradient.stops())), hsv, levels, contrast);
+    }
 
     public List<Identifier> textures() {
         return Stream.concat(
@@ -115,10 +125,12 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
     }
 
     public record Palette(Identifier key, Identifier target) {
-        static final Codec<Palette> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                Identifier.CODEC.fieldOf("key").forGetter(Palette::key),
-                Identifier.CODEC.fieldOf("target").forGetter(Palette::target)
-        ).apply(instance, Palette::new));
+        static Codec<Palette> codec(Codec<Identifier> textureCodec) {
+            return RecordCodecBuilder.create(instance -> instance.group(
+                    textureCodec.fieldOf("key").forGetter(Palette::key),
+                    textureCodec.fieldOf("target").forGetter(Palette::target)
+            ).apply(instance, Palette::new));
+        }
     }
 
     public record Stop(float at, int color) {
@@ -129,10 +141,12 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
     }
 
     public record Gradient(Optional<Identifier> texture, List<Stop> stops) {
-        static final Codec<Gradient> CODEC = Codec.either(Identifier.CODEC, ExtraCodecs.nonEmptyList(Stop.CODEC.listOf()))
-                .xmap(either -> either.map(texture -> new Gradient(Optional.of(texture), List.of()),
-                                stops -> new Gradient(Optional.empty(), stops)),
-                        gradient -> gradient.texture().<Either<Identifier, List<Stop>>>map(Either::left)
-                                .orElseGet(() -> Either.right(gradient.stops())));
+        static Codec<Gradient> codec(Codec<Identifier> textureCodec) {
+            return Codec.either(textureCodec, ExtraCodecs.nonEmptyList(Stop.CODEC.listOf()))
+                    .xmap(either -> either.map(texture -> new Gradient(Optional.of(texture), List.of()),
+                                    stops -> new Gradient(Optional.empty(), stops)),
+                            gradient -> gradient.texture().<Either<Identifier, List<Stop>>>map(Either::left)
+                                    .orElseGet(() -> Either.right(gradient.stops())));
+        }
     }
 }
