@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.texture.atlas.SpriteSource;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceMetadata;
@@ -107,7 +108,7 @@ public record CtmSpriteSource(Format format, Identifier sprite, Optional<Identif
         }
 
         SheetRecipe sheet = new SheetRecipe(this, null);
-        output.add(sprite, sheet.build(resourceManager));
+        output.add(sprite, sheet.lazy(resourceManager));
         VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(sprite), sheet);
         for (PbrType type : pbr) {
             VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix())),
@@ -257,7 +258,7 @@ public record CtmSpriteSource(Format format, Identifier sprite, Optional<Identif
                 }
                 byte[] png = VirtualPbrResource.encode(tile, tile.getHeight());
                 return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png), ResourceMetadata.EMPTY_SUPPLIER);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 VeneerConstants.LOGGER.error("Failed to build CTM tile {} for {}", bits, source.sprite, e);
                 return null;
             }
@@ -265,8 +266,24 @@ public record CtmSpriteSource(Format format, Identifier sprite, Optional<Identif
     }
 
     record SheetRecipe(CtmSpriteSource source, @Nullable PbrType type) implements VeneerPbrRegistry.Recipe {
+        @Nullable
         @Override
         public Resource build(ResourceManager resourceManager) {
+            byte[] png;
+            try {
+                png = png(resourceManager);
+            } catch (IOException e) {
+                VeneerConstants.LOGGER.error("Failed to build CTM sheet {}", source.sprite, e);
+                return null;
+            }
+            return resource(() -> new ByteArrayInputStream(png));
+        }
+
+        Resource lazy(ResourceManager resourceManager) {
+            return resource(() -> new ByteArrayInputStream(png(resourceManager)));
+        }
+
+        private Resource resource(IoSupplier<InputStream> stream) {
             JsonObject root = new JsonObject();
             if (type == null) {
                 JsonObject fusion = new JsonObject();
@@ -276,7 +293,7 @@ public record CtmSpriteSource(Format format, Identifier sprite, Optional<Identif
                 root.add("fusion", fusion);
             }
             byte[] metadata = root.toString().getBytes(StandardCharsets.UTF_8);
-            return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png(resourceManager)),
+            return new Resource(VirtualPackResources.INSTANCE, stream,
                     () -> ResourceMetadata.fromJsonStream(new ByteArrayInputStream(metadata)));
         }
 
@@ -286,7 +303,7 @@ public record CtmSpriteSource(Format format, Identifier sprite, Optional<Identif
                     return source.draw(resourceManager, type, inputs -> CtmTiles.sheet(inputs.border.getWidth(),
                             inputs.border.getHeight(), source.format.columns, source.format.cells,
                             bits -> source.drawTile(inputs, bits, type)));
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) {
                     VeneerConstants.LOGGER.error("Failed to build CTM sheet {}", source.sprite, e);
                     return null;
                 }
