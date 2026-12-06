@@ -1,6 +1,7 @@
 package com.mervyn.veneer;
 
 import com.mervyn.veneer.atlas.CompositeSpriteSource;
+import com.mervyn.veneer.atlas.VariantsSpriteSource;
 import net.minecraft.client.renderer.texture.atlas.SpriteSourceType;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -13,6 +14,8 @@ public class VeneerNeoForgeClient {
         modBus.addListener(RegisterSpriteSourceTypesEvent.class, event -> {
             CompositeSpriteSource.TYPE = new SpriteSourceType(CompositeSpriteSource.CODEC);
             event.register(VeneerConstants.id("composite"), CompositeSpriteSource.TYPE);
+            VariantsSpriteSource.TYPE = new SpriteSourceType(VariantsSpriteSource.CODEC);
+            event.register(VeneerConstants.id("variants"), VariantsSpriteSource.TYPE);
         });
     }
 }
