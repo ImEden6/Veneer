@@ -14,23 +14,23 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 public final class VeneerPbrRegistry {
-    private static final Map<ResourceLocation, PbrRecipe> RECIPES = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, Recipe> RECIPES = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, Optional<Resource>> BUILT = new ConcurrentHashMap<>();
     private static final ThreadLocal<Boolean> RESOLVING = ThreadLocal.withInitial(() -> false);
 
     private VeneerPbrRegistry() {
     }
 
-    public static void register(ResourceLocation texturePath, PbrRecipe recipe) {
-        PbrRecipe previous = RECIPES.put(texturePath, recipe);
+    public static void register(ResourceLocation texturePath, Recipe recipe) {
+        Recipe previous = RECIPES.put(texturePath, recipe);
         BUILT.remove(texturePath);
         if (previous != null && !previous.equals(recipe)) {
-            VeneerConstants.LOGGER.warn("{} is defined by more than one composite sprite, using the last one stitched", texturePath);
+            VeneerConstants.LOGGER.warn("{} is defined by more than one sprite source, using the last one stitched", texturePath);
         }
     }
 
     @Nullable
-    public static PbrRecipe get(ResourceLocation texturePath) {
+    public static Recipe get(ResourceLocation texturePath) {
         return RECIPES.get(texturePath);
     }
 
@@ -44,10 +44,10 @@ public final class VeneerPbrRegistry {
         BUILT.clear();
     }
 
-    public static Optional<Resource> build(ResourceLocation texturePath, PbrRecipe recipe, ResourceManager resourceManager) {
+    public static Optional<Resource> build(ResourceLocation texturePath, Recipe recipe, ResourceManager resourceManager) {
         Optional<Resource> built = BUILT.get(texturePath);
         if (built == null) {
-            built = Optional.ofNullable(resolve(() -> VirtualPbrResource.create(recipe, resourceManager)));
+            built = Optional.ofNullable(resolve(() -> recipe.build(resourceManager)));
             BUILT.put(texturePath, built);
         }
         return built;
@@ -67,6 +67,16 @@ public final class VeneerPbrRegistry {
         }
     }
 
-    public record PbrRecipe(CompositeSpriteSource source, PbrType type) {
+    public interface Recipe {
+        @Nullable
+        Resource build(ResourceManager resourceManager);
+    }
+
+    public record PbrRecipe(CompositeSpriteSource source, PbrType type) implements Recipe {
+        @Nullable
+        @Override
+        public Resource build(ResourceManager resourceManager) {
+            return VirtualPbrResource.create(this, resourceManager);
+        }
     }
 }
