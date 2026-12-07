@@ -1,0 +1,106 @@
+package com.mervyn.veneer.atlas;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mervyn.veneer.TestPack;
+import com.mervyn.veneer.composite.PbrType;
+import com.mervyn.veneer.composite.PixelMath;
+import com.mervyn.veneer.pbr.VeneerPbrRegistry;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.client.renderer.texture.atlas.SpriteSource;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.metadata.MetadataSectionType;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.util.ExtraCodecs;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CtmPbrTest {
+    private static final int BASE_NORMAL = 0xFF102030;
+    private static final MetadataSectionType<JsonElement> FUSION = MetadataSectionType.fromCodec("fusion", ExtraCodecs.JSON);
+
+    private final List<ResourceLocation> added = new ArrayList<>();
+    private final SpriteSource.Output output = new SpriteSource.Output() {
+        @Override
+        public void add(ResourceLocation id, SpriteSource.SpriteSupplier loader) {
+            added.add(id);
+        }
+
+        @Override
+        public void removeAll(Predicate<ResourceLocation> predicate) {
+        }
+    };
+
+    @BeforeEach
+    void reset() {
+        VeneerPbrRegistry.clear();
+    }
+
+    private static TestPack pack() {
+        return new TestPack()
+                .png(ResourceLocation.parse("mypack:textures/block/glass_base.png"), 4, 4, (x, y) -> 0xFF000000)
+                .png(ResourceLocation.parse("mypack:textures/block/glass_border.png"), 4, 4, (x, y) -> 0xFFFFFFFF)
+                .png(ResourceLocation.parse("mypack:textures/block/glass_base_n.png"), 4, 4, (x, y) -> BASE_NORMAL);
+    }
+
+    private static CtmSpriteSource parse(String format) {
+        return CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "%s", "sprite": "mypack:block/glass", "base": "mypack:block/glass_base", "border": "mypack:block/glass_border"}"""
+                .formatted(format))).getOrThrow();
+    }
+
+    private static BufferedImage image(Resource resource) throws IOException {
+        try (InputStream stream = resource.open()) {
+            return ImageIO.read(stream);
+        }
+    }
+
+    @Test
+    void athenaTilesGetNormalsFromTheirLayers() throws IOException {
+        TestPack pack = pack();
+        parse("athena").run(pack, output);
+        assertEquals(5, added.size());
+
+        BufferedImage particle = image(pack.getResource(ResourceLocation.parse("mypack:textures/block/glass_particle_n.png")).orElseThrow());
+        assertEquals(BASE_NORMAL, particle.getRGB(1, 1));
+        assertEquals(PixelMath.swap(PbrType.NORMAL.neutralAbgr()), particle.getRGB(0, 1));
+        assertTrue(pack.getResource(ResourceLocation.parse("mypack:textures/block/glass_particle_s.png")).isEmpty());
+    }
+
+    @Test
+    void noMapsMeansNoRecipes() {
+        TestPack pack = new TestPack()
+                .png(ResourceLocation.parse("mypack:textures/block/glass_base.png"), 4, 4, (x, y) -> 0xFF000000)
+                .png(ResourceLocation.parse("mypack:textures/block/glass_border.png"), 4, 4, (x, y) -> 0xFFFFFFFF);
+        parse("athena").run(pack, output);
+        assertTrue(pack.getResource(ResourceLocation.parse("mypack:textures/block/glass_empty_n.png")).isEmpty());
+    }
+
+    @Test
+    void fusionSheetIsServedWithItsMetadataAndMaps() throws IOException {
+        TestPack pack = pack();
+        parse("fusion_compact").run(pack, output);
+        assertEquals(List.of(ResourceLocation.parse("mypack:block/glass")), added);
+
+        Resource sheet = pack.getResource(ResourceLocation.parse("mypack:textures/block/glass.png")).orElseThrow();
+        assertEquals("compact", sheet.metadata().getSection(FUSION).orElseThrow().getAsJsonObject().get("layout").getAsString());
+        assertEquals(20, image(sheet).getWidth());
+
+        BufferedImage normals = image(pack.getResource(ResourceLocation.parse("mypack:textures/block/glass_n.png")).orElseThrow());
+        assertEquals(20, normals.getWidth());
+        assertEquals(4, normals.getHeight());
+        assertEquals(BASE_NORMAL, normals.getRGB(5, 1));
+        assertTrue(pack.getResource(ResourceLocation.parse("mypack:textures/block/glass_s.png")).isEmpty());
+    }
+}
