@@ -69,6 +69,28 @@ class StandaloneTexturesTest {
     }
 
     @Test
+    void paletteTexturesLoadFromThePack() throws IOException {
+        ResourceLocation target = ResourceLocation.parse("mypack:textures/entity/thing.png");
+        Pack pack = new Pack()
+                .png(ResourceLocation.parse("minecraft:textures/block/stone.png"), 0xFF111111)
+                .png(ResourceLocation.parse("mypack:textures/palette/key.png"), 0xFF111111)
+                .png(ResourceLocation.parse("mypack:textures/palette/red.png"), 0xFFAA0000)
+                .json(ResourceLocation.parse("mypack:veneer/textures/entity/thing.json"), """
+                        {"layers": [{"texture": "minecraft:block/stone", "palette": {"key": "mypack:palette/key", "target": "mypack:palette/red"}}]}""");
+        assertEquals(0xFFAA0000, pixel(pack.getResource(target).orElseThrow()));
+    }
+
+    @Test
+    void missingPaletteTextureFailsTheComposite() {
+        ResourceLocation target = ResourceLocation.parse("mypack:textures/entity/thing.png");
+        Pack pack = new Pack()
+                .png(ResourceLocation.parse("minecraft:textures/block/stone.png"), 0xFF111111)
+                .json(ResourceLocation.parse("mypack:veneer/textures/entity/thing.json"), """
+                        {"layers": [{"texture": "minecraft:block/stone", "palette": {"key": "mypack:palette/key", "target": "mypack:palette/red"}}]}""");
+        assertTrue(pack.getResource(target).isEmpty());
+    }
+
+    @Test
     void pbrMapIsBuiltFromLayers() {
         Pack pack = new Pack()
                 .png(ResourceLocation.parse("minecraft:textures/block/stone.png"), 0xFF808080)
