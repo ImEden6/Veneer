@@ -68,18 +68,22 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
                 }
                 table = ColorOps.gradientTable(at, bgr);
             } else {
-                List<Stop> stops = gradient.stops().stream().sorted(Comparator.comparingDouble(Stop::at)).toList();
-                float[] at = new float[stops.size()];
-                int[] bgr = new int[stops.size()];
-                for (int i = 0; i < stops.size(); i++) {
-                    at[i] = stops.get(i).at();
-                    int rgb = stops.get(i).color();
-                    bgr[i] = (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF;
-                }
-                table = ColorOps.gradientTable(at, bgr);
+                table = table(gradient.stops());
             }
         }
         return DataResult.success(new ColorOps(paletteMap, table, hsv.orElse(null)));
+    }
+
+    static int[] table(List<Stop> unsorted) {
+        List<Stop> stops = unsorted.stream().sorted(Comparator.comparingDouble(Stop::at)).toList();
+        float[] at = new float[stops.size()];
+        int[] bgr = new int[stops.size()];
+        for (int i = 0; i < stops.size(); i++) {
+            at[i] = stops.get(i).at();
+            int rgb = stops.get(i).color();
+            bgr[i] = (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF;
+        }
+        return ColorOps.gradientTable(at, bgr);
     }
 
     public record Pixels(int width, int[] abgr) {

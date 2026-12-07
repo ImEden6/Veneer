@@ -86,7 +86,7 @@ public record Geometry(Optional<Region> region, Optional<Offset> offset, boolean
     }
 
     public record Offset(int x, int y) {
-        static final Codec<Offset> CODEC = Codec.INT.listOf().comapFlatMap(values -> values.size() == 2
+        public static final Codec<Offset> CODEC = Codec.INT.listOf().comapFlatMap(values -> values.size() == 2
                         ? DataResult.success(new Offset(values.get(0), values.get(1)))
                         : DataResult.error(() -> "offset needs [x, y], got " + values),
                 offset -> List.of(offset.x, offset.y));
