@@ -1,6 +1,7 @@
 package com.mervyn.veneer;
 
 import com.mervyn.veneer.atlas.CompositeSpriteSource;
+import com.mervyn.veneer.atlas.CtmSpriteSource;
 import com.mervyn.veneer.atlas.VariantsSpriteSource;
 import com.mervyn.veneer.mixin.SpriteSourcesAccessor;
 import net.fabricmc.api.ClientModInitializer;
@@ -13,5 +14,7 @@ public class VeneerFabricClient implements ClientModInitializer {
         SpriteSourcesAccessor.veneer$getTypes().put(VeneerConstants.id("composite"), CompositeSpriteSource.TYPE);
         VariantsSpriteSource.TYPE = new SpriteSourceType(VariantsSpriteSource.CODEC);
         SpriteSourcesAccessor.veneer$getTypes().put(VeneerConstants.id("variants"), VariantsSpriteSource.TYPE);
+        CtmSpriteSource.TYPE = new SpriteSourceType(CtmSpriteSource.CODEC);
+        SpriteSourcesAccessor.veneer$getTypes().put(VeneerConstants.id("ctm"), CtmSpriteSource.TYPE);
     }
 }
