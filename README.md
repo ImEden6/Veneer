@@ -158,7 +158,7 @@ Matching looks at files, not at what other sprite sources added, so it can't pic
 
 ## Connected textures
 
-`veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. It can make the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants, or a tile sheet for [Fusion](https://github.com/SuperMartijn642/Fusion).
+`veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. It can make the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants, a tile sheet for [Fusion](https://github.com/SuperMartijn642/Fusion), or the 47 numbered tiles [Continuity](https://github.com/PepperCode1/Continuity) reads from OptiFine-style `.properties`.
 
 ```json
 {
@@ -172,8 +172,8 @@ Matching looks at files, not at what other sprite sources added, so it can't pic
 
 | field | default | what it does |
 |---|---|---|
-| `format` | required | `athena`, `fusion_full` or `fusion_compact` |
-| `sprite` | required | for Athena the tiles come out as `<sprite>_particle`, `_vertical`, `_horizontal`, `_center` and `_empty`. For Fusion it's the one sheet |
+| `format` | required | `athena`, `fusion_full`, `fusion_compact` or `continuity` |
+| `sprite` | required | for Athena the tiles come out as `<sprite>_particle`, `_vertical`, `_horizontal`, `_center` and `_empty`. For Fusion it's the one sheet. For Continuity it's the folder the tiles go in |
 | `base` | required | the texture with no border, what the middle of a big wall looks like |
 | `border` | required | the texture with its full border, what a lone block looks like |
 | `corner` | none | what an inside corner looks like. Without it the outer corner of `border` gets used |
@@ -192,6 +192,16 @@ All of them have to be the same size and not animated. Veneer only makes the tex
 ```
 
 For Fusion you get a single sprite with every tile in a grid, 8x6 for `fusion_full` and 5x1 for `fusion_compact`, with the `fusion` section already in its metadata. Use it in a Fusion `connecting` model like any connected texture you drew yourself. `fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway.
+
+For Continuity, point `sprite` at the folder your `.properties` file sits in, like `mypack:optifine/ctm/glass`. Veneer hands out `0.png` to `46.png` there, in the usual `ctm` order, and you write the `.properties` next to them yourself:
+
+```properties
+method=ctm
+tiles=0-46
+matchBlocks=mypack:glass
+```
+
+The tiles only exist while the block atlas is loaded, so put the `veneer:ctm` entry in `assets/minecraft/atlases/blocks.json`.
 
 If `base`, `border` or `corner` has a `_n` or `_s` next to it, the tiles get them too, cut the same way. The ones that are missing count as flat and rough. With Fusion and Iris, the sheet is also handed out at its own texture path, since that's where Fusion looks for its metadata when it builds the maps.
 
