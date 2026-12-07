@@ -1,12 +1,23 @@
 package com.mervyn.veneer.atlas;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.util.ExtraCodecs;
 
+import java.util.List;
+import java.util.Optional;
+
 public record CompositeSettings(int metadataSource, int maxFrames, boolean pbr, InterpolationMode interpolation,
-                                int interpolationStep, boolean skipIfExists) {
+                                int interpolationStep, boolean skipIfExists, Optional<FrameSize> size) {
+    private static final Codec<FrameSize> SIZE_CODEC = Codec.INT.listOf().comapFlatMap(
+            values -> values.size() == 2 && values.get(0) > 0 && values.get(1) > 0
+                    ? DataResult.success(new FrameSize(values.get(0), values.get(1)))
+                    : DataResult.error(() -> "size needs [width, height] above 0, got " + values),
+            size -> List.of(size.width(), size.height()));
+
     public static final MapCodec<CompositeSettings> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("metadata_source", 0).forGetter(CompositeSettings::metadataSource),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("max_frames", 64).forGetter(CompositeSettings::maxFrames),
@@ -14,6 +25,7 @@ public record CompositeSettings(int metadataSource, int maxFrames, boolean pbr, 
             InterpolationMode.CODEC.optionalFieldOf("interpolation", InterpolationMode.AUTO)
                     .forGetter(CompositeSettings::interpolation),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("interpolation_step", 1).forGetter(CompositeSettings::interpolationStep),
-            Codec.BOOL.optionalFieldOf("skip_if_exists", false).forGetter(CompositeSettings::skipIfExists)
+            Codec.BOOL.optionalFieldOf("skip_if_exists", false).forGetter(CompositeSettings::skipIfExists),
+            SIZE_CODEC.optionalFieldOf("size").forGetter(CompositeSettings::size)
     ).apply(instance, CompositeSettings::new));
 }

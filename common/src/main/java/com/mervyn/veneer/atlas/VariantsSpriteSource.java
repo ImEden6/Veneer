@@ -83,9 +83,9 @@ public record VariantsSpriteSource(String suffix, Optional<Match> sources, List<
 
     public CompositeSpriteSource expand(ResourceLocation sprite) {
         List<LayerDefinition> resolved = layers.stream()
-                .map(layer -> new LayerDefinition(self(layer.texture(), sprite), layer.blend(), layer.tint(),
+                .map(layer -> new LayerDefinition(layer.texture().map(texture -> self(texture, sprite)), layer.blend(), layer.tint(),
                         layer.mask().map(mask -> self(mask, sprite)), layer.invertMask(), layer.optional(),
-                        layer.opacity(), layer.rotate(), layer.flipX(), layer.flipY(), layer.color(), layer.animate(), layer.geometry()))
+                        layer.opacity(), layer.rotate(), layer.flipX(), layer.flipY(), layer.color(), layer.animate(), layer.geometry(), layer.generate()))
                 .toList();
         return new CompositeSpriteSource(sprite.withPath(sprite.getPath() + "_" + suffix), resolved, settings);
     }
