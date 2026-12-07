@@ -4,6 +4,15 @@ import com.mojang.blaze3d.platform.NativeImage;
 import org.jetbrains.annotations.Nullable;
 
 public final class CtmTiles {
+    public static final int TOP = 1;
+    public static final int TOP_RIGHT = 2;
+    public static final int RIGHT = 4;
+    public static final int BOTTOM_RIGHT = 8;
+    public static final int BOTTOM = 16;
+    public static final int BOTTOM_LEFT = 32;
+    public static final int LEFT = 64;
+    public static final int TOP_LEFT = 128;
+
     private CtmTiles() {
     }
 
@@ -47,11 +56,35 @@ public final class CtmTiles {
         return tile(base, border, corner, borderWidth, connection, connection, connection, connection);
     }
 
+    public static NativeImage sheet(NativeImage base, NativeImage border, @Nullable NativeImage corner, int borderWidth,
+                                    int columns, int[] cells) {
+        int w = base.getWidth();
+        int h = base.getHeight();
+        int rows = cells.length / columns;
+        NativeImage sheet = new NativeImage(w * columns, h * rows, true);
+        for (int i = 0; i < cells.length; i++) {
+            if (cells[i] < 0) {
+                continue;
+            }
+            int bits = cells[i];
+            try (NativeImage tile = tile(base, border, corner, borderWidth,
+                    Connection.of(bits, TOP, LEFT, TOP_LEFT), Connection.of(bits, TOP, RIGHT, TOP_RIGHT),
+                    Connection.of(bits, BOTTOM, LEFT, BOTTOM_LEFT), Connection.of(bits, BOTTOM, RIGHT, BOTTOM_RIGHT))) {
+                tile.copyRect(sheet, 0, 0, i % columns * w, i / columns * h, w, h, false, false);
+            }
+        }
+        return sheet;
+    }
+
     public record Connection(boolean vertical, boolean horizontal, boolean diagonal) {
         public static final Connection NONE = new Connection(false, false, false);
         public static final Connection VERTICAL = new Connection(true, false, false);
         public static final Connection HORIZONTAL = new Connection(false, true, false);
         public static final Connection INNER_CORNER = new Connection(true, true, false);
         public static final Connection ALL = new Connection(true, true, true);
+
+        static Connection of(int bits, int vertical, int horizontal, int diagonal) {
+            return new Connection((bits & vertical) != 0, (bits & horizontal) != 0, (bits & diagonal) != 0);
+        }
     }
 }
