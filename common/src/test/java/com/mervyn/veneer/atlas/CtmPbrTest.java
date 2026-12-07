@@ -103,4 +103,22 @@ class CtmPbrTest {
         assertEquals(BASE_NORMAL, normals.getRGB(5, 1));
         assertTrue(pack.getResource(ResourceLocation.parse("mypack:textures/block/glass_s.png")).isEmpty());
     }
+
+    @Test
+    void continuityTilesAreServedUnderTheFolder() throws IOException {
+        TestPack pack = pack();
+        CtmSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"format": "continuity", "sprite": "mypack:optifine/ctm/glass", "base": "mypack:block/glass_base", "border": "mypack:block/glass_border"}"""))
+                .getOrThrow().run(pack, output);
+        assertTrue(added.isEmpty());
+
+        BufferedImage lone = image(pack.getResource(ResourceLocation.parse("mypack:optifine/ctm/glass/0.png")).orElseThrow());
+        assertEquals(0xFFFFFFFF, lone.getRGB(0, 1));
+        BufferedImage full = image(pack.getResource(ResourceLocation.parse("mypack:optifine/ctm/glass/26.png")).orElseThrow());
+        assertEquals(0xFF000000, full.getRGB(0, 1));
+        assertTrue(pack.getResource(ResourceLocation.parse("mypack:optifine/ctm/glass/46.png")).isPresent());
+        assertTrue(pack.getResource(ResourceLocation.parse("mypack:optifine/ctm/glass/47.png")).isEmpty());
+        assertEquals(BASE_NORMAL, image(pack.getResource(ResourceLocation.parse("mypack:optifine/ctm/glass/26_n.png")).orElseThrow()).getRGB(1, 1));
+        assertTrue(pack.getResource(ResourceLocation.parse("mypack:optifine/ctm/glass/26_s.png")).isEmpty());
+    }
 }
