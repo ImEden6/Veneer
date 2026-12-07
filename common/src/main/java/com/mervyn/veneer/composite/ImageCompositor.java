@@ -34,28 +34,32 @@ public final class ImageCompositor {
         compositeInto(canvas, 0, width, height, layers.stream()
                 .map(layer -> new FrameLayerSpec(layer.image(), 0, layer.image().getWidth(), layer.image().getHeight(),
                         layer.blendMode(), layer.tintRgb(), layer.mask(), layer.invertMask(),
-                        0, 0, layer.opacity(), layer.transform(), ColorOps.NONE))
+                        0, 0, layer.opacity(), layer.transform(), ColorOps.NONE, Geometry.NONE))
                 .toList());
         return canvas;
     }
 
     public static void compositeInto(NativeImage dst, int dstYOffset, int targetFrameW, int targetFrameH, List<FrameLayerSpec> layers) {
         for (FrameLayerSpec layer : layers) {
-            ImageScaler.validate(layer.srcFrameW(), layer.srcFrameH(), targetFrameW, targetFrameH);
-            layer.transform().validate(layer.srcFrameW(), layer.srcFrameH());
+            layer.geometry().validate(layer.srcFrameW(), layer.srcFrameH(), targetFrameW, targetFrameH, layer.transform());
             if (layer.mask() != null) {
                 ImageScaler.validate(layer.mask().getWidth(), layer.mask().getHeight(), targetFrameW, targetFrameH);
             }
         }
 
+        int[] src = new int[2];
         for (FrameLayerSpec layer : layers) {
             NativeImage mask = layer.mask();
-            Transform transform = layer.transform();
+            Geometry geometry = layer.geometry();
             for (int y = 0; y < targetFrameH; y++) {
                 int dstY = dstYOffset + y;
                 for (int x = 0; x < targetFrameW; x++) {
-                    int srcX = transform.sourceX(x, y, targetFrameW, targetFrameH) * layer.srcFrameW() / targetFrameW;
-                    int srcY = transform.sourceY(x, y, targetFrameW, targetFrameH) * layer.srcFrameH() / targetFrameH;
+                    if (!geometry.locate(x, y, targetFrameW, targetFrameH, layer.srcFrameW(), layer.srcFrameH(),
+                            layer.srcFrameW(), layer.srcFrameH(), layer.transform(), src)) {
+                        continue;
+                    }
+                    int srcX = src[0];
+                    int srcY = src[1];
                     int pixel = layer.image().getPixelRGBA(srcX, layer.srcYOffset() + srcY);
                     if (layer.interpWeight255() > 0) {
                         pixel = PixelMath.lerpAbgr(pixel, layer.image().getPixelRGBA(srcX, layer.nextSrcYOffset() + srcY),
@@ -79,31 +83,33 @@ public final class ImageCompositor {
     public static void compositePbrInto(NativeImage dst, int dstYOffset, int targetFrameW, int targetFrameH, PbrType pbrType,
                                         List<PbrFrameLayerSpec> layers) {
         for (PbrFrameLayerSpec layer : layers) {
-            ImageScaler.validate(layer.albedoFrameW(), layer.albedoFrameH(), targetFrameW, targetFrameH);
-            layer.transform().validate(layer.albedoFrameW(), layer.albedoFrameH());
+            layer.geometry().validate(layer.albedoFrameW(), layer.albedoFrameH(), targetFrameW, targetFrameH, layer.transform());
             if (layer.mask() != null) {
                 ImageScaler.validate(layer.mask().getWidth(), layer.mask().getHeight(), targetFrameW, targetFrameH);
             }
             if (layer.pbrImage() != null) {
-                ImageScaler.validateResample(layer.pbrFrameW(), layer.pbrFrameH(), targetFrameW, targetFrameH);
-                layer.transform().validate(layer.pbrFrameW(), layer.pbrFrameH());
+                ImageScaler.validateResample(layer.pbrFrameW(), layer.pbrFrameH(), layer.albedoFrameW(), layer.albedoFrameH());
             }
         }
 
         dst.fillRect(0, dstYOffset, targetFrameW, targetFrameH, pbrType.neutralAbgr());
+        int[] src = new int[2];
         for (PbrFrameLayerSpec layer : layers) {
             NativeImage mask = layer.mask();
             NativeImage pbr = layer.pbrImage();
             Transform transform = layer.transform();
+            Geometry geometry = layer.geometry();
             boolean turnNormals = pbrType == PbrType.NORMAL && !transform.isIdentity();
             for (int y = 0; y < targetFrameH; y++) {
                 float weight = layer.interpWeight255() / 255.0F;
                 int dstY = dstYOffset + y;
                 for (int x = 0; x < targetFrameW; x++) {
-                    int u = transform.sourceX(x, y, targetFrameW, targetFrameH);
-                    int v = transform.sourceY(x, y, targetFrameW, targetFrameH);
-                    int albedoX = u * layer.albedoFrameW() / targetFrameW;
-                    int albedoY = v * layer.albedoFrameH() / targetFrameH;
+                    if (!geometry.locate(x, y, targetFrameW, targetFrameH, layer.albedoFrameW(), layer.albedoFrameH(),
+                            layer.albedoFrameW(), layer.albedoFrameH(), transform, src)) {
+                        continue;
+                    }
+                    int albedoX = src[0];
+                    int albedoY = src[1];
                     int albedo = layer.albedo().getPixelRGBA(albedoX, layer.albedoYOffset() + albedoY);
                     if (layer.interpWeight255() > 0) {
                         albedo = PixelMath.lerpAbgr(albedo,
@@ -116,8 +122,10 @@ public final class ImageCompositor {
                     albedo = PixelMath.applyOpacity(albedo, layer.opacity());
                     int source = pbrType.neutralAbgr();
                     if (pbr != null) {
-                        int pbrX = u * layer.pbrFrameW() / targetFrameW;
-                        int pbrY = v * layer.pbrFrameH() / targetFrameH;
+                        geometry.locate(x, y, targetFrameW, targetFrameH, layer.albedoFrameW(), layer.albedoFrameH(),
+                                layer.pbrFrameW(), layer.pbrFrameH(), transform, src);
+                        int pbrX = src[0];
+                        int pbrY = src[1];
                         source = pbr.getPixelRGBA(pbrX, layer.pbrYOffset() + pbrY);
                         if (layer.interpWeight255() > 0) {
                             source = pbrType.lerp(source, pbr.getPixelRGBA(pbrX, layer.nextPbrYOffset() + pbrY), weight);

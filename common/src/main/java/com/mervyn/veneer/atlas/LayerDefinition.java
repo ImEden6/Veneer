@@ -2,6 +2,7 @@ package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.composite.Animate;
 import com.mervyn.veneer.composite.BlendMode;
+import com.mervyn.veneer.composite.Geometry;
 import com.mervyn.veneer.composite.Transform;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
@@ -16,7 +17,7 @@ import java.util.regex.Pattern;
 
 public record LayerDefinition(ResourceLocation texture, BlendMode blend, OptionalInt tint, Optional<ResourceLocation> mask, boolean invertMask,
                               boolean optional, float opacity, int rotate, boolean flipX, boolean flipY,
-                              ColorDefinition color, Optional<Animate> animate) {
+                              ColorDefinition color, Optional<Animate> animate, Geometry geometry) {
     private static final Pattern HEX_RGB = Pattern.compile("#?[0-9a-fA-F]{6}");
 
     public static final Codec<Integer> TINT_CODEC = Codec.either(Codec.STRING, Codec.INT).comapFlatMap(
@@ -46,7 +47,8 @@ public record LayerDefinition(ResourceLocation texture, BlendMode blend, Optiona
                 Codec.BOOL.optionalFieldOf("flip_x", false).forGetter(LayerDefinition::flipX),
                 Codec.BOOL.optionalFieldOf("flip_y", false).forGetter(LayerDefinition::flipY),
                 ColorDefinition.CODEC.forGetter(LayerDefinition::color),
-                Animate.CODEC.optionalFieldOf("animate").forGetter(LayerDefinition::animate)
+                Animate.CODEC.optionalFieldOf("animate").forGetter(LayerDefinition::animate),
+                Geometry.CODEC.forGetter(LayerDefinition::geometry)
         ).apply(instance, LayerDefinition::new));
     }
 
