@@ -12,6 +12,7 @@ class CtmTilesTest {
     private static final int E = 0xFFFFFFFF;
     private static final int C = 0xFFFF0000;
     private static final int I = 0xFF00FF00;
+    private static final int INNER = CtmTiles.TOP | CtmTiles.RIGHT | CtmTiles.BOTTOM | CtmTiles.LEFT;
 
     private NativeImage base;
     private NativeImage border;
@@ -38,8 +39,8 @@ class CtmTilesTest {
         corner.close();
     }
 
-    private String render(CtmTiles.Connection connection, boolean withCorner) {
-        try (NativeImage tile = CtmTiles.tile(base, border, withCorner ? corner : null, 1, connection)) {
+    private String render(int bits, boolean withCorner) {
+        try (NativeImage tile = CtmTiles.tile(base, border, withCorner ? corner : null, 1, bits)) {
             StringBuilder out = new StringBuilder();
             for (int y = 0; y < 4; y++) {
                 for (int x = 0; x < 4; x++) {
@@ -54,28 +55,28 @@ class CtmTilesTest {
 
     @Test
     void noConnectionsIsTheBorderTile() {
-        assertEquals("c##c\n#..#\n#..#\nc##c\n", render(CtmTiles.Connection.NONE, false));
+        assertEquals("c##c\n#..#\n#..#\nc##c\n", render(0, false));
     }
 
     @Test
     void allConnectionsIsTheBase() {
-        assertEquals("....\n....\n....\n....\n", render(CtmTiles.Connection.ALL, false));
+        assertEquals("....\n....\n....\n....\n", render(0xFF, false));
     }
 
     @Test
     void verticalKeepsTheSidesAndSkipsCornerPixels() {
-        assertEquals("#..#\n#..#\n#..#\n#..#\n", render(CtmTiles.Connection.VERTICAL, false));
+        assertEquals("#..#\n#..#\n#..#\n#..#\n", render(CtmTiles.TOP | CtmTiles.BOTTOM, false));
     }
 
     @Test
     void horizontalKeepsTopAndBottom() {
-        assertEquals("####\n....\n....\n####\n", render(CtmTiles.Connection.HORIZONTAL, false));
+        assertEquals("####\n....\n....\n####\n", render(CtmTiles.LEFT | CtmTiles.RIGHT, false));
     }
 
     @Test
     void innerCornerUsesCornerTextureWhenGiven() {
-        assertEquals("c..c\n....\n....\nc..c\n", render(CtmTiles.Connection.INNER_CORNER, false));
-        assertEquals("i..i\n....\n....\ni..i\n", render(CtmTiles.Connection.INNER_CORNER, true));
+        assertEquals("c..c\n....\n....\nc..c\n", render(INNER, false));
+        assertEquals("i..i\n....\n....\ni..i\n", render(INNER, true));
     }
 
     @Test
@@ -105,8 +106,8 @@ class CtmTilesTest {
 
     @Test
     void quadrantsAreIndependent() {
-        try (NativeImage tile = CtmTiles.tile(base, border, null, 1, CtmTiles.Connection.ALL, CtmTiles.Connection.NONE,
-                CtmTiles.Connection.ALL, CtmTiles.Connection.ALL)) {
+        CtmTiles.Connection all = new CtmTiles.Connection(true, true, true);
+        try (NativeImage tile = CtmTiles.tile(base, border, null, 1, all, new CtmTiles.Connection(false, false, false), all, all)) {
             assertEquals(B, PixelMath.argb(tile, 0, 0));
             assertEquals(C, PixelMath.argb(tile, 3, 0));
             assertEquals(E, PixelMath.argb(tile, 2, 0));

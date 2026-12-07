@@ -48,12 +48,12 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth)
     ).apply(instance, CtmSpriteSource::new));
 
-    private static final Map<String, CtmTiles.Connection> ATHENA = Map.of(
-            "particle", CtmTiles.Connection.NONE,
-            "vertical", CtmTiles.Connection.VERTICAL,
-            "horizontal", CtmTiles.Connection.HORIZONTAL,
-            "center", CtmTiles.Connection.INNER_CORNER,
-            "empty", CtmTiles.Connection.ALL);
+    private static final Map<String, Integer> ATHENA = Map.of(
+            "particle", 0,
+            "vertical", CtmTiles.TOP | CtmTiles.BOTTOM,
+            "horizontal", CtmTiles.LEFT | CtmTiles.RIGHT,
+            "center", CtmTiles.TOP | CtmTiles.RIGHT | CtmTiles.BOTTOM | CtmTiles.LEFT,
+            "empty", 0xFF);
 
     @Override
     public void run(ResourceManager resourceManager, Output output) {
@@ -65,14 +65,25 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
 
         List<PbrType> pbr = Stream.of(PbrType.values()).filter(type -> hasPbr(resourceManager, type)).toList();
         if (format == Format.ATHENA) {
-            ATHENA.forEach((name, connection) -> {
+            ATHENA.forEach((name, bits) -> {
                 ResourceLocation id = withSuffix(sprite, "_" + name);
-                output.add(id, loader -> tile(resourceManager, id, connection));
+                output.add(id, loader -> tile(resourceManager, id, bits));
                 for (PbrType type : pbr) {
                     VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(withSuffix(id, type.suffix())),
-                            new TileRecipe(this, connection, type));
+                            new TileRecipe(this, bits, type));
                 }
             });
+            return;
+        }
+        if (format == Format.CONTINUITY) {
+            for (int i = 0; i < format.cells.length; i++) {
+                VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + ".png"), new TileRecipe(this, format.cells[i], null));
+                for (PbrType type : pbr) {
+                    VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + type.suffix() + ".png"),
+                            new TileRecipe(this, format.cells[i], type));
+                }
+            }
+            VeneerConstants.LOGGER.info("Serving {} Continuity CTM tiles under {}", format.cells.length, sprite);
             return;
         }
 
@@ -95,10 +106,10 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
     }
 
     @Nullable
-    private SpriteContents tile(ResourceManager resourceManager, ResourceLocation id, CtmTiles.Connection connection) {
+    private SpriteContents tile(ResourceManager resourceManager, ResourceLocation id, int bits) {
         try {
             NativeImage tile = draw(resourceManager, null, inputs -> CtmTiles.tile(inputs.base, inputs.border, inputs.corner,
-                    inputs.borderWidth, connection));
+                    inputs.borderWidth, bits));
             if (tile == null) {
                 return null;
             }
@@ -193,19 +204,19 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
         }
     }
 
-    record TileRecipe(CtmSpriteSource source, CtmTiles.Connection connection, PbrType type) implements VeneerPbrRegistry.Recipe {
+    record TileRecipe(CtmSpriteSource source, int bits, @Nullable PbrType type) implements VeneerPbrRegistry.Recipe {
         @Nullable
         @Override
         public Resource build(ResourceManager resourceManager) {
             try (NativeImage tile = source.draw(resourceManager, type, inputs -> CtmTiles.tile(inputs.base, inputs.border,
-                    inputs.corner, inputs.borderWidth, connection))) {
+                    inputs.corner, inputs.borderWidth, bits))) {
                 if (tile == null) {
                     return null;
                 }
                 byte[] png = VirtualPbrResource.encode(tile, tile.getHeight());
                 return new Resource(VirtualPackResources.INSTANCE, () -> new ByteArrayInputStream(png), ResourceMetadata.EMPTY_SUPPLIER);
             } catch (IOException e) {
-                VeneerConstants.LOGGER.error("Failed to build {} CTM tile for {}", type, source.sprite, e);
+                VeneerConstants.LOGGER.error("Failed to build CTM tile {} for {}", bits, source.sprite, e);
                 return null;
             }
         }
@@ -251,7 +262,14 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
                 0x01, 0x07, 0xC7, 0xC1, 0xC5, 0x71, 0x47, 0xD1,
                 0x77, 0x55, 0x5F, 0x7D, 0x5D, 0x75, 0xF7, 0xDF,
                 0xDD, -1, 0xD7, 0xF5, 0x57, 0xD5, 0xFD, 0x7F}),
-        FUSION_COMPACT("compact", 5, new int[]{0x00, 0xFF, 0x11, 0x44, 0x55});
+        FUSION_COMPACT("compact", 5, new int[]{0x00, 0xFF, 0x11, 0x44, 0x55}),
+        CONTINUITY(null, 0, new int[]{
+                0x00, 0x04, 0x44, 0x40, 0x14, 0x50, 0x15, 0x54,
+                0x57, 0x5D, 0xF5, 0xD7, 0x10, 0x1C, 0x7C, 0x70,
+                0x05, 0x41, 0x45, 0x51, 0xD5, 0x75, 0x7D, 0x5F,
+                0x11, 0x1F, 0xFF, 0xF1, 0x1D, 0x74, 0x17, 0x5C,
+                0xF7, 0xDF, 0x77, 0xDD, 0x01, 0x07, 0xC7, 0xC1,
+                0x47, 0xD1, 0xC5, 0x71, 0xFD, 0x7F, 0x55});
 
         static final Codec<Format> CODEC = StringRepresentable.fromEnum(Format::values);
 
