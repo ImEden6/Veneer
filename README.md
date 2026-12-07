@@ -193,7 +193,7 @@ All of them have to be the same size and not animated. Veneer only makes the tex
 
 For Fusion you get a single sprite with every tile in a grid, 8x6 for `fusion_full` and 5x1 for `fusion_compact`, with the `fusion` section already in its metadata. Use it in a Fusion `connecting` model like any connected texture you drew yourself. `fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway.
 
-The tiles don't get `_n` or `_s` maps yet.
+If `base`, `border` or `corner` has a `_n` or `_s` next to it, the tiles get them too, cut the same way. The ones that are missing count as flat and rough. With Fusion and Iris, the sheet is also handed out at its own texture path, since that's where Fusion looks for its metadata when it builds the maps.
 
 ## Normal and specular maps
 
