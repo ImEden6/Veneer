@@ -62,6 +62,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `palette` | none | `{ "key": ..., "target": ... }`, two textures of the same size. Each color in `key` becomes the color at the same spot in `target` |
 | `gradient_map` | none | maps brightness onto a gradient, either a list of `{ "at": 0.0, "color": "#RRGGBB" }` stops or a texture whose top row is the gradient |
 | `hsv` | none | `{ "hue": 0, "saturation": 1.0, "value": 1.0 }`, hue in degrees, the other two multiply |
+| `animate` | none | turns a static texture into an animation, see below |
 
 Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. `palette`, `gradient_map` and `hsv` never touch alpha.
 
@@ -76,6 +77,29 @@ Animated layers work as they are, with their usual `.mcmeta`, as long as the fra
 Interpolation goes one of two ways. If every animated layer has `interpolate` on and their frame timings line up, Veneer keeps the keyframes and lets vanilla do the blending, which costs no extra frames. If they don't line up, or some are smooth and some aren't, it bakes the in-between frames itself, sampling every `interpolation_step` ticks. `"interpolation": "ignore"` makes everything snap.
 
 The catch is that loops which don't divide into each other get long fast. Vanilla prismarine alone is 6600 ticks. Past `max_frames` the animation gets cut short and you get a warning in the log, so either raise the cap, raise the step, or pick layers whose loops fit together.
+
+### Animating static layers
+
+`animate` on a layer makes frames out of a texture that has none. They go through the same merging as real animations, so they mix fine with animated layers and count toward `max_frames`.
+
+```json
+{ "texture": "mypack:effect/stripes", "animate": { "type": "scroll", "dx": 1 } }
+```
+
+| field | default | what it does |
+|---|---|---|
+| `type` | required | `scroll`, `pulse` or `flicker` |
+| `frames` | see below | how many frames to make |
+| `frametime` | `1` | ticks per frame |
+| `interpolate` | `false` | let it blend between frames |
+| `dx`, `dy` | `0` | `scroll` only, pixels moved per frame, wraps around |
+| `channel` | `"opacity"` | `pulse` and `flicker`, `opacity` or `brightness` |
+| `min`, `max` | `0.0`, `1.0` | `pulse` and `flicker`, range of the value. Brightness can go over 1 |
+| `seed` | `0` | `flicker` only |
+
+`pulse` goes from `min` up to `max` and back down over the loop. `flicker` picks a random value per frame, and the same seed always gives the same flicker. If you leave `frames` out, `scroll` uses however many it takes to get back to the start and the other two use 16.
+
+`_n` and `_s` scroll along with the texture. Only static textures can be animated, putting `animate` on one that already has an `.mcmeta` animation is an error.
 
 ## Entity and other textures
 
