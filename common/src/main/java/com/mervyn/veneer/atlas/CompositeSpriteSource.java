@@ -2,13 +2,14 @@ package com.mervyn.veneer.atlas;
 
 import com.mervyn.veneer.VeneerConstants;
 import com.mervyn.veneer.composite.Animate;
+import com.mervyn.veneer.composite.PixelMath;
+import com.mervyn.veneer.dump.VeneerDump;
 import com.mervyn.veneer.composite.AnimationMerger;
 import com.mervyn.veneer.composite.ColorOps;
 import com.mervyn.veneer.composite.FrameLayerSpec;
 import com.mervyn.veneer.composite.ImageCompositor;
 import com.mervyn.veneer.composite.PbrFrameLayerSpec;
 import com.mervyn.veneer.composite.PbrType;
-import com.mervyn.veneer.composite.PixelMath;
 import com.mervyn.veneer.pbr.VeneerPbrRegistry;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.datafixers.util.Either;
@@ -63,6 +64,7 @@ public record CompositeSpriteSource(ResourceLocation sprite, List<Either<LayerDe
             VeneerConstants.LOGGER.warn("Sprite {}: metadata_source {} is out of range for {} layer(s), using the first layer",
                     sprite, settings.metadataSource(), inputs.size());
         }
+        VeneerDump.record(this);
         for (PbrType type : PbrType.values()) {
             ResourceLocation path = TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix()));
             if (hasPbr(resourceManager, inputs, type)) {
