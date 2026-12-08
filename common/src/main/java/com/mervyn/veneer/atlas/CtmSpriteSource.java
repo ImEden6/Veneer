@@ -36,7 +36,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLocation base, ResourceLocation border, Optional<ResourceLocation> corner,
-                              Optional<Integer> borderWidth) implements SpriteSource {
+                              Optional<Integer> borderWidth, Optional<Condition> when) implements SpriteSource {
     public static SpriteSourceType TYPE;
 
     public static final MapCodec<CtmSpriteSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
@@ -45,7 +45,8 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
             ResourceLocation.CODEC.fieldOf("base").forGetter(CtmSpriteSource::base),
             ResourceLocation.CODEC.fieldOf("border").forGetter(CtmSpriteSource::border),
             ResourceLocation.CODEC.optionalFieldOf("corner").forGetter(CtmSpriteSource::corner),
-            ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth)
+            ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth),
+            Condition.CODEC.optionalFieldOf("when").forGetter(CtmSpriteSource::when)
     ).apply(instance, CtmSpriteSource::new));
 
     private static final Map<String, Integer> ATHENA = Map.of(
@@ -57,6 +58,10 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
 
     @Override
     public void run(ResourceManager resourceManager, Output output) {
+        if (!Condition.holds(when, resourceManager)) {
+            VeneerConstants.LOGGER.debug("Skipping CTM {}: its when doesn't hold", sprite);
+            return;
+        }
         if (inputs().anyMatch(id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id)).isEmpty())) {
             VeneerConstants.LOGGER.error("CTM {}: missing texture, needs {}", sprite,
                     String.join(", ", inputs().map(ResourceLocation::toString).toList()));

@@ -31,7 +31,7 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public record TemplateCall(ResourceLocation template, Map<String, JsonElement> args) {
+public record TemplateCall(ResourceLocation template, Map<String, JsonElement> args, Optional<Condition> when) {
     public static final FileToIdConverter FILES = FileToIdConverter.json("veneer/templates");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$([a-z0-9_]+)");
     private static final String SELF = "self";
@@ -39,7 +39,8 @@ public record TemplateCall(ResourceLocation template, Map<String, JsonElement> a
 
     public static final Codec<TemplateCall> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             ResourceLocation.CODEC.fieldOf("template").forGetter(TemplateCall::template),
-            Codec.unboundedMap(Codec.STRING, ExtraCodecs.JSON).optionalFieldOf("args", Map.of()).forGetter(TemplateCall::args)
+            Codec.unboundedMap(Codec.STRING, ExtraCodecs.JSON).optionalFieldOf("args", Map.of()).forGetter(TemplateCall::args),
+            Condition.CODEC.optionalFieldOf("when").forGetter(TemplateCall::when)
     ).apply(instance, TemplateCall::new));
 
     public static Codec<Either<LayerDefinition, TemplateCall>> entry(Codec<LayerDefinition> layer) {
@@ -72,7 +73,11 @@ public record TemplateCall(ResourceLocation template, Map<String, JsonElement> a
                 layers.add(entry.left().get());
                 continue;
             }
-            DataResult<List<LayerDefinition>> expanded = entry.right().orElseThrow().load(resourceManager, depth);
+            TemplateCall call = entry.right().orElseThrow();
+            if (!Condition.holds(call.when, resourceManager)) {
+                continue;
+            }
+            DataResult<List<LayerDefinition>> expanded = call.load(resourceManager, depth);
             if (expanded.isError()) {
                 return expanded;
             }
@@ -86,7 +91,7 @@ public record TemplateCall(ResourceLocation template, Map<String, JsonElement> a
         args.forEach((key, value) -> resolved.put(key, value.isJsonPrimitive() && value.getAsString().equals("$self")
                 ? new JsonPrimitive(sprite.toString()) : value));
         resolved.putIfAbsent(SELF, new JsonPrimitive(sprite.toString()));
-        return new TemplateCall(template, resolved);
+        return new TemplateCall(template, resolved, when);
     }
 
     private DataResult<List<LayerDefinition>> load(ResourceManager resourceManager, int depth) {

@@ -11,7 +11,8 @@ import java.util.List;
 import java.util.Optional;
 
 public record CompositeSettings(int metadataSource, int maxFrames, boolean pbr, InterpolationMode interpolation,
-                                int interpolationStep, boolean skipIfExists, Optional<FrameSize> size) {
+                                int interpolationStep, boolean skipIfExists, Optional<FrameSize> size,
+                                Optional<Condition> when) {
     private static final Codec<FrameSize> SIZE_CODEC = Codec.INT.listOf().comapFlatMap(
             values -> values.size() == 2 && values.get(0) > 0 && values.get(1) > 0
                     ? DataResult.success(new FrameSize(values.get(0), values.get(1)))
@@ -26,6 +27,7 @@ public record CompositeSettings(int metadataSource, int maxFrames, boolean pbr, 
                     .forGetter(CompositeSettings::interpolation),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("interpolation_step", 1).forGetter(CompositeSettings::interpolationStep),
             Codec.BOOL.optionalFieldOf("skip_if_exists", false).forGetter(CompositeSettings::skipIfExists),
-            SIZE_CODEC.optionalFieldOf("size").forGetter(CompositeSettings::size)
+            SIZE_CODEC.optionalFieldOf("size").forGetter(CompositeSettings::size),
+            Condition.CODEC.optionalFieldOf("when").forGetter(CompositeSettings::when)
     ).apply(instance, CompositeSettings::new));
 }

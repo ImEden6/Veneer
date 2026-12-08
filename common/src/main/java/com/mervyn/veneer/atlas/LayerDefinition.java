@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public record LayerDefinition(Optional<ResourceLocation> texture, BlendMode blend, OptionalInt tint, Optional<ResourceLocation> mask, boolean invertMask,
                               boolean optional, float opacity, int rotate, boolean flipX, boolean flipY,
                               ColorDefinition color, Optional<Animate> animate, Geometry geometry,
-                              Optional<Generate> generate) {
+                              Optional<Generate> generate, Optional<Condition> when) {
     private static final Pattern HEX_RGB = Pattern.compile("#?[0-9a-fA-F]{6}");
 
     public static final Codec<Integer> TINT_CODEC = Codec.either(Codec.STRING, Codec.INT).comapFlatMap(
@@ -50,7 +50,8 @@ public record LayerDefinition(Optional<ResourceLocation> texture, BlendMode blen
                 ColorDefinition.CODEC.forGetter(LayerDefinition::color),
                 Animate.CODEC.optionalFieldOf("animate").forGetter(LayerDefinition::animate),
                 Geometry.CODEC.forGetter(LayerDefinition::geometry),
-                Generate.CODEC.optionalFieldOf("generate").forGetter(LayerDefinition::generate)
+                Generate.CODEC.optionalFieldOf("generate").forGetter(LayerDefinition::generate),
+                Condition.CODEC.optionalFieldOf("when").forGetter(LayerDefinition::when)
         ).apply(instance, LayerDefinition::new)).validate(layer -> layer.texture.isPresent() == layer.generate.isPresent()
                 ? DataResult.error(() -> "A layer needs either texture or generate, not both")
                 : DataResult.success(layer));
