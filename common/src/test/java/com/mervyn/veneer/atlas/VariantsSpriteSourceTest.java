@@ -27,9 +27,9 @@ class VariantsSpriteSourceTest {
                 ]}""");
         CompositeSpriteSource expanded = source.expand(STONE);
         assertEquals(ResourceLocation.parse("minecraft:block/stone_frozen"), expanded.sprite());
-        assertEquals(STONE, expanded.layers().get(0).texture().orElseThrow());
-        assertEquals(ResourceLocation.parse("mypack:effect/frost"), expanded.layers().get(1).texture().orElseThrow());
-        assertEquals(Optional.of(STONE), expanded.layers().get(1).mask());
+        assertEquals(STONE, expanded.layers().get(0).left().orElseThrow().texture().orElseThrow());
+        assertEquals(ResourceLocation.parse("mypack:effect/frost"), expanded.layers().get(1).left().orElseThrow().texture().orElseThrow());
+        assertEquals(Optional.of(STONE), expanded.layers().get(1).left().orElseThrow().mask());
     }
 
     @Test
