@@ -82,7 +82,7 @@ class CtmTilesTest {
     @Test
     void sheetPlacesEachCellAndSkipsUnused() {
         int[] cells = {0x00, 0xFF, -1, CtmTiles.TOP | CtmTiles.BOTTOM};
-        try (NativeImage sheet = CtmTiles.sheet(base, border, null, 1, 2, cells)) {
+        try (NativeImage sheet = CtmTiles.sheet(base.getWidth(), base.getHeight(), 2, cells, bits -> CtmTiles.tile(base, border, null, 1, bits))) {
             assertEquals(8, sheet.getWidth());
             assertEquals(8, sheet.getHeight());
             assertEquals(C, PixelMath.argb(sheet, 0, 0));
@@ -96,7 +96,7 @@ class CtmTilesTest {
     @Test
     void sheetQuadrantsFollowTheirNeighbors() {
         int[] cells = {CtmTiles.TOP | CtmTiles.LEFT};
-        try (NativeImage sheet = CtmTiles.sheet(base, border, null, 1, 1, cells)) {
+        try (NativeImage sheet = CtmTiles.sheet(base.getWidth(), base.getHeight(), 1, cells, bits -> CtmTiles.tile(base, border, null, 1, bits))) {
             assertEquals(C, PixelMath.argb(sheet, 0, 0));
             assertEquals(E, PixelMath.argb(sheet, 3, 1));
             assertEquals(E, PixelMath.argb(sheet, 1, 3));
@@ -112,6 +112,18 @@ class CtmTilesTest {
             assertEquals(C, PixelMath.argb(tile, 3, 0));
             assertEquals(E, PixelMath.argb(tile, 2, 0));
             assertEquals(B, PixelMath.argb(tile, 3, 3));
+        }
+    }
+
+    @Test
+    void overlayShowsOnlyTheListedEdges() {
+        try (NativeImage tile = CtmTiles.overlay(base, 1, CtmTiles.LEFT | CtmTiles.TOP_RIGHT, 0)) {
+            assertEquals(B, PixelMath.argb(tile, 0, 0));
+            assertEquals(B, PixelMath.argb(tile, 0, 3));
+            assertEquals(B, PixelMath.argb(tile, 3, 0));
+            assertEquals(0, PixelMath.argb(tile, 1, 0));
+            assertEquals(0, PixelMath.argb(tile, 3, 1));
+            assertEquals(0, PixelMath.argb(tile, 2, 2));
         }
     }
 }
