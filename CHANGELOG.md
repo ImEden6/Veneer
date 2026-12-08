@@ -11,6 +11,7 @@
 - generated layers: `solid`, `gradient`, `noise`, plus `outline` and `shadow` around whatever is below them. `size` on the sprite for when nothing else sets it
 - more `veneer:ctm` layouts: Fusion `simple`, `horizontal`, `vertical` and Continuity `ctm_compact`, `horizontal`, `vertical`, `horizontal+vertical`, `vertical+horizontal`
 - layer templates in `veneer/templates/`, with `$` placeholders and defaults, usable anywhere a layer goes
+- `when` conditions on layers, template calls and whole sprites: `mod_loaded`, `texture_exists`, `not`, `any_of`
 
 ## 0.1.0
 
