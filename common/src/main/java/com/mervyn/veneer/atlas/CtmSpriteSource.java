@@ -75,7 +75,7 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
             });
             return;
         }
-        if (format == Format.CONTINUITY) {
+        if (format.continuity()) {
             for (int i = 0; i < format.cells.length; i++) {
                 VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + ".png"), new TileRecipe(this, format.cells[i], null));
                 for (PbrType type : pbr) {
@@ -83,7 +83,7 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
                             new TileRecipe(this, format.cells[i], type));
                 }
             }
-            VeneerConstants.LOGGER.info("Serving {} Continuity CTM tiles under {}", format.cells.length, sprite);
+            VeneerConstants.LOGGER.info("Serving {} Continuity tiles under {}", format.cells.length, sprite);
             return;
         }
 
@@ -276,7 +276,12 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
                 0x05, 0x41, 0x45, 0x51, 0xD5, 0x75, 0x7D, 0x5F,
                 0x11, 0x1F, 0xFF, 0xF1, 0x1D, 0x74, 0x17, 0x5C,
                 0xF7, 0xDF, 0x77, 0xDD, 0x01, 0x07, 0xC7, 0xC1,
-                0x47, 0xD1, 0xC5, 0x71, 0xFD, 0x7F, 0x55});
+                0x47, 0xD1, 0xC5, 0x71, 0xFD, 0x7F, 0x55}),
+        CONTINUITY_COMPACT(null, 0, new int[]{0x00, 0xFF, 0x11, 0x44, 0x55}),
+        CONTINUITY_HORIZONTAL(null, 0, new int[]{0x04, 0x44, 0x40, 0x00}),
+        CONTINUITY_VERTICAL(null, 0, new int[]{0x01, 0x11, 0x10, 0x00}),
+        CONTINUITY_HORIZONTAL_VERTICAL(null, 0, new int[]{0x04, 0x44, 0x40, 0x00, 0x01, 0x11, 0x10}),
+        CONTINUITY_VERTICAL_HORIZONTAL(null, 0, new int[]{0x01, 0x11, 0x10, 0x00, 0x04, 0x44, 0x40});
 
         static final Codec<Format> CODEC = StringRepresentable.fromEnum(Format::values);
 
@@ -288,6 +293,10 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, ResourceLo
             this.fusionLayout = fusionLayout;
             this.columns = columns;
             this.cells = cells;
+        }
+
+        boolean continuity() {
+            return this != ATHENA && fusionLayout == null;
         }
 
         @Override
