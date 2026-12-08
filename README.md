@@ -310,6 +310,12 @@ If any layer has a `_n` or `_s` texture next to it, Veneer composites those too,
 - For that reason `_s` animations don't get vanilla's runtime interpolation.
 - A real `_n` or `_s` file in a pack always wins over the generated one.
 
+## Seeing what came out
+
+Run `/veneer dump` in game. It writes everything Veneer made since the last resource reload to `.minecraft/veneer-dump/`, laid out like a resource pack: composites, variants, entity textures, CTM tiles and sheets, each with its `_n`/`_s` and an `.mcmeta` when there's animation or other metadata to keep. It runs in the background and tells you in chat when it's done. The folder gets wiped first, so copy out anything you want to keep.
+
+Handy for checking a recipe without staring at the atlas, or for baking the results into a plain pack. Add a `pack.mcmeta` and it loads without Veneer.
+
 ## Building
 
 Java 21.

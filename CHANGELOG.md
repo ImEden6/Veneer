@@ -12,6 +12,7 @@
 - more `veneer:ctm` layouts: Fusion `simple`, `horizontal`, `vertical` and Continuity `ctm_compact`, `horizontal`, `vertical`, `horizontal+vertical`, `vertical+horizontal`
 - layer templates in `veneer/templates/`, with `$` placeholders and defaults, usable anywhere a layer goes
 - `when` conditions on layers, template calls and whole sprites: `mod_loaded`, `texture_exists`, `not`, `any_of`
+- `/veneer dump` writes everything Veneer made to `veneer-dump/` as a resource pack layout, maps and mcmeta included
 
 ## 0.1.0
 
