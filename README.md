@@ -190,7 +190,7 @@ Matching looks at files, not at what other sprite sources added, so it can't pic
 
 ## Connected textures
 
-`veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. It can make the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants, a tile sheet for [Fusion](https://github.com/SuperMartijn642/Fusion), or the 47 numbered tiles [Continuity](https://github.com/PepperCode1/Continuity) reads from OptiFine-style `.properties`.
+`veneer:ctm` draws connected texture tiles from a plain block texture and a bordered one, so you don't have to paint every tile by hand. It can make the 5 tiles [Athena](https://github.com/terrarium-earth/Athena) wants, a tile sheet for [Fusion](https://github.com/SuperMartijn642/Fusion), or the numbered tiles [Continuity](https://github.com/PepperCode1/Continuity) reads from OptiFine-style `.properties`.
 
 ```json
 {
@@ -204,7 +204,7 @@ Matching looks at files, not at what other sprite sources added, so it can't pic
 
 | field | default | what it does |
 |---|---|---|
-| `format` | required | `athena`, `fusion_full`, `fusion_compact` or `continuity` |
+| `format` | required | `athena`, a Fusion layout or a Continuity method, see below |
 | `sprite` | required | for Athena the tiles come out as `<sprite>_particle`, `_vertical`, `_horizontal`, `_center` and `_empty`. For Fusion it's the one sheet. For Continuity it's the folder the tiles go in |
 | `base` | required | the texture with no border, what the middle of a big wall looks like |
 | `border` | required | the texture with its full border, what a lone block looks like |
@@ -223,9 +223,28 @@ All of them have to be the same size and not animated. Veneer only makes the tex
 }
 ```
 
-For Fusion you get a single sprite with every tile in a grid, 8x6 for `fusion_full` and 5x1 for `fusion_compact`, with the `fusion` section already in its metadata. Use it in a Fusion `connecting` model like any connected texture you drew yourself. `fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway.
+For Fusion you get a single sprite with every tile in a grid and the `fusion` section already in its metadata. Use it in a Fusion `connecting` model like any connected texture you drew yourself.
 
-For Continuity, point `sprite` at the folder your `.properties` file sits in, like `mypack:optifine/ctm/glass`. Veneer hands out `0.png` to `46.png` there, in the usual `ctm` order, and you write the `.properties` next to them yourself:
+| format | Fusion layout | grid |
+|---|---|---|
+| `fusion_full` | `full` | 8x6 |
+| `fusion_compact` | `compact` | 5x1 |
+| `fusion_simple` | `simple` | 4x4 |
+| `fusion_horizontal` | `horizontal` | 4x1 |
+| `fusion_vertical` | `vertical` | 1x4 |
+
+`fusion_compact` has fewer tiles, so outer corners fall back to the lone block tile, which is how Fusion's compact layout works anyway. `fusion_simple` doesn't know about diagonal neighbors, so it never draws inside corners.
+
+For Continuity, point `sprite` at the folder your `.properties` file sits in, like `mypack:optifine/ctm/glass`. Veneer hands out numbered tiles there in the order the method expects, and you write the `.properties` next to them yourself:
+
+| format | `method=` | `tiles=` |
+|---|---|---|
+| `continuity` | `ctm` | `0-46` |
+| `continuity_compact` | `ctm_compact` | `0-4` |
+| `continuity_horizontal` | `horizontal` | `0-3` |
+| `continuity_vertical` | `vertical` | `0-3` |
+| `continuity_horizontal_vertical` | `horizontal+vertical` | `0-6` |
+| `continuity_vertical_horizontal` | `vertical+horizontal` | `0-6` |
 
 ```properties
 method=ctm
