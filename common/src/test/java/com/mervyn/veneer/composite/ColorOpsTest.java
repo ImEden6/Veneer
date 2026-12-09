@@ -102,4 +102,36 @@ class ColorOpsTest {
     private static int colorWithLuminance(int luminance) {
         return 0xFF000000 | luminance << 16 | luminance << 8 | luminance;
     }
+
+    @Test
+    void levelsStretchTheInputRange() {
+        ColorOps ops = resolve(parse(", \"levels\": {\"input\": [64, 192]}"), Map.of());
+        assertEquals(0xFF000000, ops.apply(0xFF303030));
+        assertEquals(0xFF808080, ops.apply(0xFF808080));
+        assertEquals(0x80FFFFFF, ops.apply(0x80D0D0D0));
+    }
+
+    @Test
+    void levelsOutputAndGamma() {
+        ColorOps output = resolve(parse(", \"levels\": {\"output\": [100, 200]}"), Map.of());
+        assertEquals(0xFF6464C8, output.apply(0xFF0000FF));
+        ColorOps brighter = resolve(parse(", \"levels\": {\"gamma\": 2.0}"), Map.of());
+        assertTrue((brighter.apply(0xFF404040) & 0xFF) > 0x40);
+    }
+
+    @Test
+    void contrastPushesAwayFromMiddleGray() {
+        ColorOps ops = resolve(parse(", \"contrast\": 2.0"), Map.of());
+        assertEquals(0xFF000000, ops.apply(0xFF3F3F3F));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFFC0C0C0));
+        assertEquals(0xFF808080, resolve(parse(", \"contrast\": 0.0"), Map.of()).apply(0xFF123456));
+    }
+
+    @Test
+    void badLevelsFailToParse() {
+        assertTrue(LayerDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+                "{\"texture\": \"minecraft:block/stone\", \"levels\": {\"input\": [200, 100]}}")).isError());
+        assertTrue(LayerDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+                "{\"texture\": \"minecraft:block/stone\", \"levels\": {\"output\": [0, 300]}}")).isError());
+    }
 }
