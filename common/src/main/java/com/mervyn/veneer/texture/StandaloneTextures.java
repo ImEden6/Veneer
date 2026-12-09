@@ -61,7 +61,8 @@ public final class StandaloneTextures {
             if (texture.getPath().endsWith(type.suffix())) {
                 ResourceLocation base = texture.withPath(texture.getPath().substring(0, texture.getPath().length() - type.suffix().length()));
                 TextureDefinition baseDefinition = definitions.get(base);
-                if (baseDefinition != null) {
+                if (baseDefinition != null && !(baseDefinition.settings().skipIfExists() && VeneerPbrRegistry.resolve(() ->
+                        resourceManager.getResource(SpriteSource.TEXTURE_ID_CONVERTER.idToFile(base)).isPresent()))) {
                     return definitions.build(location, () -> pbr(baseDefinition.source(base), type, resourceManager));
                 }
             }

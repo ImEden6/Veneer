@@ -42,9 +42,13 @@ public abstract class SimpleTextureMixin extends AbstractTexture implements Tick
         if (animation == null) {
             return;
         }
+        if (veneer$pending != null) {
+            veneer$pending.close();
+            veneer$pending = null;
+        }
         try {
             veneer$pending = TextureAnimation.load(animation);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             VeneerConstants.LOGGER.error("Failed to load the animation of {}", location, e);
         }
     }
@@ -56,6 +60,12 @@ public abstract class SimpleTextureMixin extends AbstractTexture implements Tick
         }
         veneer$animation = veneer$pending;
         veneer$pending = null;
+        if (veneer$animation != null && !veneer$animation.fits(image)) {
+            VeneerConstants.LOGGER.error("Animation of {} doesn't match its {}x{} texture, keeping it still", location,
+                    image.getWidth(), image.getHeight());
+            veneer$animation.close();
+            veneer$animation = null;
+        }
         veneer$blur = blur;
         veneer$clamp = clamp;
     }
@@ -63,8 +73,14 @@ public abstract class SimpleTextureMixin extends AbstractTexture implements Tick
     @Override
     public void tick() {
         if (veneer$animation != null) {
-            bind();
-            veneer$animation.tick(veneer$blur, veneer$clamp);
+            try {
+                bind();
+                veneer$animation.tick(veneer$blur, veneer$clamp);
+            } catch (RuntimeException e) {
+                VeneerConstants.LOGGER.error("Stopping the animation of {}", location, e);
+                veneer$animation.close();
+                veneer$animation = null;
+            }
         }
     }
 

@@ -114,4 +114,15 @@ class StandaloneTexturesTest {
         assertTrue(pack.getResource(ResourceLocation.parse("mypack:textures/entity/thing_n.png")).isPresent());
         assertTrue(pack.getResource(ResourceLocation.parse("mypack:textures/entity/thing_s.png")).isEmpty());
     }
+
+    @Test
+    void skipIfExistsAlsoSkipsTheMaps() {
+        TestPack pack = new TestPack()
+                .png(ZOMBIE, 0xFF808080)
+                .png(ResourceLocation.parse("minecraft:textures/block/stone.png"), 0xFF808080)
+                .png(ResourceLocation.parse("minecraft:textures/block/stone_n.png"), 0xFF8080FF)
+                .json(ZOMBIE_DEFINITION, """
+                        {"skip_if_exists": true, "layers": [{"texture": "minecraft:block/stone"}]}""");
+        assertTrue(pack.getResource(ResourceLocation.parse("minecraft:textures/entity/zombie/zombie_n.png")).isEmpty());
+    }
 }
