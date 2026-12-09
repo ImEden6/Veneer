@@ -20,6 +20,7 @@
 - `size` has to be powers of two, `border_width` gets capped at half the tile, and a `scroll` that needs more than `max_frames` is an error
 - `metadata_source` counts a template call as one layer
 - `$self` works in `palette` and `gradient_map` too
+- Continuity tiles exist before Continuity looks for them, they used to come up missing
 
 ## 0.1.0
 
