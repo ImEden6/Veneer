@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -46,6 +47,7 @@ class ConditionTest {
     @AfterEach
     void reset() {
         Condition.setModList(id -> false);
+        Condition.setToday(LocalDate::now);
     }
 
     private static TestPack pack() {
@@ -96,6 +98,60 @@ class ConditionTest {
         assertTrue(condition("{\"not\": {\"mod_loaded\": \"sodium\"}}").test(pack));
         assertTrue(condition("{\"any_of\": [{\"mod_loaded\": \"sodium\"}, {\"mod_loaded\": \"create\"}]}").test(pack));
         assertFalse(condition("{\"mod_loaded\": \"create\", \"not\": {\"texture_exists\": \"minecraft:block/stone\"}}").test(pack));
+    }
+
+    private static boolean on(String date, String json) {
+        Condition.setToday(() -> LocalDate.parse("2025-" + date));
+        return condition(json).test(pack());
+    }
+
+    @Test
+    void dateIsInclusiveOnBothEnds() {
+        String range = "{\"date\": {\"from\": \"12-01\", \"to\": \"12-25\"}}";
+        assertTrue(on("12-01", range));
+        assertTrue(on("12-13", range));
+        assertTrue(on("12-25", range));
+        assertFalse(on("11-30", range));
+        assertFalse(on("12-26", range));
+        assertFalse(on("06-15", range));
+    }
+
+    @Test
+    void dateWrapsOverTheNewYear() {
+        String range = "{\"date\": {\"from\": \"12-20\", \"to\": \"01-05\"}}";
+        assertTrue(on("12-20", range));
+        assertTrue(on("12-31", range));
+        assertTrue(on("01-01", range));
+        assertTrue(on("01-05", range));
+        assertFalse(on("01-06", range));
+        assertFalse(on("12-19", range));
+        assertFalse(on("07-04", range));
+    }
+
+    @Test
+    void dateSingleDayAndLeapDay() {
+        assertTrue(on("10-31", "{\"date\": {\"from\": \"10-31\", \"to\": \"10-31\"}}"));
+        assertFalse(on("11-01", "{\"date\": {\"from\": \"10-31\", \"to\": \"10-31\"}}"));
+        assertTrue(on("03-01", "{\"date\": {\"from\": \"02-29\", \"to\": \"03-01\"}}"));
+    }
+
+    @Test
+    void badDatesAreErrors() {
+        for (String range : List.of("{\"from\": \"1-5\", \"to\": \"12-25\"}", "{\"from\": \"13-01\", \"to\": \"12-25\"}",
+                "{\"from\": \"02-30\", \"to\": \"12-25\"}", "{\"from\": \"04-31\", \"to\": \"12-25\"}",
+                "{\"from\": \"2025-12-01\", \"to\": \"12-25\"}", "{\"from\": \"12-00\", \"to\": \"12-25\"}",
+                "{\"from\": \"12-01\"}", "{\"to\": \"12-25\"}")) {
+            assertTrue(Condition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"date\": " + range + "}")).isError(), range);
+        }
+    }
+
+    @Test
+    void dateCombinesWithNot() {
+        String winter = "{\"not\": {\"date\": {\"from\": \"12-01\", \"to\": \"12-25\"}}}";
+        assertFalse(on("12-10", winter));
+        assertTrue(on("07-10", winter));
+        assertFalse(on("12-10", "{\"mod_loaded\": \"create\", \"date\": {\"from\": \"12-20\", \"to\": \"12-25\"}}"));
+        assertTrue(on("12-22", "{\"mod_loaded\": \"create\", \"date\": {\"from\": \"12-20\", \"to\": \"12-25\"}}"));
     }
 
     @Test
