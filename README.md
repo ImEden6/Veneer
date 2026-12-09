@@ -64,6 +64,8 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `palette` | none | `{ "key": ..., "target": ... }`, two textures of the same size. Each color in `key` becomes the color at the same spot in `target` |
 | `gradient_map` | none | maps brightness onto a gradient, either a list of `{ "at": 0.0, "color": "#RRGGBB" }` stops or a texture whose top row is the gradient |
 | `hsv` | none | `{ "hue": 0, "saturation": 1.0, "value": 1.0 }`, hue in degrees, the other two multiply |
+| `levels` | none | `{ "input": [0, 255], "gamma": 1.0, "output": [0, 255] }`, like the levels tool in an image editor. Everything below the low input goes black, above the high one white, gamma over 1 brightens the middle |
+| `contrast` | none | `1.0` changes nothing, higher pushes colors away from middle gray, `0.0` makes it all middle gray |
 | `animate` | none | turns a static texture into an animation, see below |
 | `region` | whole frame | `[x, y, w, h]`, only use this part of the texture, in its own pixels |
 | `offset` | none | `[x, y]`, draw the layer at its own size at this spot instead of stretching it over the sprite. Anything past the edge gets cut off |
@@ -71,7 +73,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `generate` | none | draw the layer instead of loading a texture, see below |
 | `when` | none | skip the layer unless this holds, see [Conditions](#conditions) |
 
-Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. `palette`, `gradient_map` and `hsv` never touch alpha.
+Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `levels`, then `contrast`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. None of the color options touch alpha.
 
 `optional` is handy for compat overlays from a mod that might not be there. It only covers the texture though, a missing mask is still an error. Masks also stay put when you rotate or flip a layer.
 
