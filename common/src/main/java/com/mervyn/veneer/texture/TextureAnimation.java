@@ -23,7 +23,7 @@ public final class TextureAnimation implements AutoCloseable {
     private int current;
     private int ticks;
 
-    TextureAnimation(NativeImage strip, int width, int height, AnimationMetadataSection metadata) {
+    public TextureAnimation(NativeImage strip, int width, int height, AnimationMetadataSection metadata) {
         this.strip = strip;
         this.width = width;
         this.height = height;
@@ -72,9 +72,15 @@ public final class TextureAnimation implements AutoCloseable {
 
     public void tick(GpuTexture texture) {
         boolean changed = step();
+        if (interpolate || changed) {
+            show(texture);
+        }
+    }
+
+    public void show(GpuTexture texture) {
         if (interpolate) {
             upload(texture, blended(), 0);
-        } else if (changed) {
+        } else {
             upload(texture, strip, frame() * height);
         }
     }
