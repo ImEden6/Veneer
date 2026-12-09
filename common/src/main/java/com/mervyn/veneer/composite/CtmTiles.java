@@ -1,8 +1,10 @@
 package com.mervyn.veneer.composite;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.util.ARGB;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.SplittableRandom;
 import java.util.function.IntFunction;
 
 public final class CtmTiles {
@@ -75,6 +77,32 @@ public final class CtmTiles {
                         || top && right && (bits & TOP_RIGHT) != 0 || bottom && right && (bits & BOTTOM_RIGHT) != 0
                         || bottom && left && (bits & BOTTOM_LEFT) != 0 || top && left && (bits & TOP_LEFT) != 0;
                 tile.setPixel(x, y, shown ? overlay.getPixel(x, y) : emptyArgb);
+            }
+        }
+        return tile;
+    }
+
+    public static NativeImage variant(NativeImage base, int index, long seed, boolean rotate, boolean flip, float hue, float value,
+                                      @Nullable PbrType type) {
+        SplittableRandom random = new SplittableRandom(seed + index);
+        int turn = random.nextInt(4) * 90;
+        boolean mirror = random.nextBoolean();
+        float hueShift = (float) (random.nextDouble() * 2 - 1) * hue;
+        float valueScale = 1 + (float) (random.nextDouble() * 2 - 1) * value;
+
+        int w = base.getWidth();
+        int h = base.getHeight();
+        Transform transform = index == 0 ? Transform.NONE : new Transform(rotate ? turn : 0, flip && mirror, false);
+        transform.validate(w, h);
+        ColorOps jitter = index == 0 || type != null ? ColorOps.NONE : new ColorOps(null, null, new ColorOps.Hsv(hueShift, 1.0F, valueScale), null);
+        NativeImage tile = new NativeImage(w, h, true);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int abgr = ARGB.toABGR(base.getPixel(transform.sourceX(x, y, w, h), transform.sourceY(x, y, w, h)));
+                if (type == PbrType.NORMAL) {
+                    abgr = PbrMath.transformNormal(abgr, transform.rotate(), transform.flipX(), false);
+                }
+                tile.setPixel(x, y, ARGB.fromABGR(jitter.apply(abgr)));
             }
         }
         return tile;
