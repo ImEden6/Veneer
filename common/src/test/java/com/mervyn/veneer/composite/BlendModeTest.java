@@ -106,16 +106,22 @@ class BlendModeTest {
 
     @Test
     void hueTakesSourceHueWithDestinationSaturationAndLightness() {
-        assertEquals(0xFF8080FF, BlendMode.HUE.blend(0xFFFF8080, 0xFF0000FF));
+        assertEquals(0xFF6868E7, BlendMode.HUE.blend(0xFFFF8080, 0xFF0000FF));
     }
 
     @Test
     void colorTakesSourceHueAndSaturationWithDestinationLightness() {
-        assertEquals(0xFF3F3FC0, BlendMode.COLOR.blend(0xFF00FFFF, 0xFF4040C0));
+        assertEquals(0xFFD7D7FF, BlendMode.COLOR.blend(0xFF00FFFF, 0xFF4040C0));
+    }
+
+    @Test
+    void graySourceDesaturatesUnderHue() {
+        assertEquals(0xFF8E8E8E, BlendMode.HUE.blend(0xFFFF8080, 0xFF808080));
+        assertEquals(0xFF404040, BlendMode.HUE.blend(0xFF404040, 0xFF0000FF));
     }
 
     @Test
     void colorMixesWithPartialAlpha() {
-        assertEquals(0xFF209FDF, BlendMode.COLOR.blend(0xFF00FFFF, 0x804040C0));
+        assertEquals(0xFF6CEBFF, BlendMode.COLOR.blend(0xFF00FFFF, 0x804040C0));
     }
 }

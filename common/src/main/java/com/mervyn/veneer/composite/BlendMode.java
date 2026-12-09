@@ -72,40 +72,43 @@ public enum BlendMode implements StringRepresentable {
         float dr = PixelMath.red(dstAbgr) / 255.0F;
         float dg = PixelMath.green(dstAbgr) / 255.0F;
         float db = PixelMath.blue(dstAbgr) / 255.0F;
-        float saturation = this == COLOR ? saturation(sr, sg, sb) : saturation(dr, dg, db);
-        return fromHsl(hue(sr, sg, sb), saturation, lightness(dr, dg, db));
-    }
-
-    private static float lightness(float r, float g, float b) {
-        return (Math.max(r, Math.max(g, b)) + Math.min(r, Math.min(g, b))) / 2.0F;
-    }
-
-    private static float saturation(float r, float g, float b) {
-        float range = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
-        return range == 0.0F ? 0.0F : range / (1.0F - Math.abs(2.0F * lightness(r, g, b) - 1.0F));
-    }
-
-    private static float hue(float r, float g, float b) {
-        float max = Math.max(r, Math.max(g, b));
-        float range = max - Math.min(r, Math.min(g, b));
-        if (range == 0.0F) {
-            return 0.0F;
+        if (this == HUE) {
+            float max = Math.max(sr, Math.max(sg, sb));
+            float min = Math.min(sr, Math.min(sg, sb));
+            float sat = Math.max(dr, Math.max(dg, db)) - Math.min(dr, Math.min(dg, db));
+            float scale = max == min ? 0.0F : sat / (max - min);
+            sr = (sr - min) * scale;
+            sg = (sg - min) * scale;
+            sb = (sb - min) * scale;
         }
-        float sector = max == r ? (g - b) / range : max == g ? (b - r) / range + 2.0F : (r - g) / range + 4.0F;
-        return sector < 0.0F ? sector * 60.0F + 360.0F : sector * 60.0F;
+        return setLum(sr, sg, sb, lum(dr, dg, db));
     }
 
-    private static int fromHsl(float hue, float saturation, float lightness) {
-        float chroma = saturation * Math.min(lightness, 1.0F - lightness);
-        return PixelMath.pack(0,
-                toByte(lightness - chroma * hslFactor(8.0F, hue)),
-                toByte(lightness - chroma * hslFactor(4.0F, hue)),
-                toByte(lightness - chroma * hslFactor(0.0F, hue)));
+    private static float lum(float r, float g, float b) {
+        return 0.3F * r + 0.59F * g + 0.11F * b;
     }
 
-    private static float hslFactor(float offset, float hue) {
-        float k = (offset + hue / 30.0F) % 12.0F;
-        return Math.max(-1.0F, Math.min(1.0F, Math.min(k - 3.0F, 9.0F - k)));
+    private static int setLum(float r, float g, float b, float l) {
+        float shift = l - lum(r, g, b);
+        r += shift;
+        g += shift;
+        b += shift;
+        float lum = lum(r, g, b);
+        float min = Math.min(r, Math.min(g, b));
+        float max = Math.max(r, Math.max(g, b));
+        if (min < 0.0F) {
+            float k = lum / (lum - min);
+            r = lum + (r - lum) * k;
+            g = lum + (g - lum) * k;
+            b = lum + (b - lum) * k;
+        }
+        if (max > 1.0F) {
+            float k = (1.0F - lum) / (max - lum);
+            r = lum + (r - lum) * k;
+            g = lum + (g - lum) * k;
+            b = lum + (b - lum) * k;
+        }
+        return PixelMath.pack(0, toByte(b), toByte(g), toByte(r));
     }
 
     private static int toByte(float value) {
