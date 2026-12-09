@@ -45,7 +45,7 @@ public record ColorOps(@Nullable Map<Integer, Integer> palette, int @Nullable []
             t = (float) Math.pow(t, 1.0 / gamma);
             t = (outBlack + t * (outWhite - outBlack)) / 255.0F;
             t = Math.clamp((t - 0.5F) * contrast + 0.5F, 0.0F, 1.0F);
-            t = Math.round(t * (posterize - 1)) / (posterize - 1.0F);
+            t = Math.min(posterize - 1, (int) (t * posterize)) / (posterize - 1.0F);
             curve[i] = Math.round(t * 255.0F);
         }
         return curve;
