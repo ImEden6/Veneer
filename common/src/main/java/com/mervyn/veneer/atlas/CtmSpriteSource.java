@@ -99,13 +99,7 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
             return;
         }
         if (format.continuity()) {
-            for (int i = 0; i < format.cells.length; i++) {
-                VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + ".png"), new TileRecipe(this, format.cells[i], null));
-                for (PbrType type : pbr) {
-                    VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + type.suffix() + ".png"),
-                            new TileRecipe(this, format.cells[i], type));
-                }
-            }
+            registerTiles(pbr);
             VeneerConstants.LOGGER.info("Serving {} Continuity tiles under {}", format.cells.length, sprite);
             return;
         }
@@ -116,6 +110,23 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
         for (PbrType type : pbr) {
             VeneerPbrRegistry.register(TEXTURE_ID_CONVERTER.idToFile(withSuffix(sprite, type.suffix())),
                     new SheetRecipe(this, type));
+        }
+    }
+
+    public void prepare(ResourceManager resourceManager) {
+        if (format.continuity() && Condition.holds(when, resourceManager)
+                && inputs().allMatch(id -> resourceManager.getResource(TEXTURE_ID_CONVERTER.idToFile(id)).isPresent())) {
+            registerTiles(Stream.of(PbrType.values()).filter(type -> hasPbr(resourceManager, type)).toList());
+        }
+    }
+
+    private void registerTiles(List<PbrType> pbr) {
+        for (int i = 0; i < format.cells.length; i++) {
+            VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + ".png"), new TileRecipe(this, format.cells[i], null));
+            for (PbrType type : pbr) {
+                VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + type.suffix() + ".png"),
+                        new TileRecipe(this, format.cells[i], type));
+            }
         }
     }
 
@@ -174,10 +185,18 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
     @Nullable
     private Inputs open(ResourceManager resourceManager, @Nullable PbrType type) throws IOException {
         String suffix = type == null ? "" : type.suffix();
-        NativeImage base = this.base.isPresent() ? read(resourceManager, withSuffix(this.base.get(), suffix)) : null;
         ResourceLocation edges = this.border.or(() -> overlay).orElseThrow();
-        NativeImage border = read(resourceManager, withSuffix(edges, suffix));
-        NativeImage corner = this.corner.isPresent() ? read(resourceManager, withSuffix(this.corner.get(), suffix)) : null;
+        NativeImage base = null;
+        NativeImage border = null;
+        NativeImage corner = null;
+        try {
+            base = this.base.isPresent() ? read(resourceManager, withSuffix(this.base.get(), suffix)) : null;
+            border = read(resourceManager, withSuffix(edges, suffix));
+            corner = this.corner.isPresent() ? read(resourceManager, withSuffix(this.corner.get(), suffix)) : null;
+        } catch (IOException | RuntimeException e) {
+            new Inputs(base, border, corner, 1).close();
+            throw e;
+        }
         Inputs inputs = new Inputs(base, border, corner, 1);
 
         NativeImage any = Stream.of(base, border, corner).filter(image -> image != null).findFirst().orElse(null);
@@ -195,9 +214,15 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
             return null;
         }
 
-        int width = borderWidth.isPresent()
-                ? Math.max(1, borderWidth.get() * w / (type == null ? w : albedoWidth(resourceManager)))
-                : Math.max(1, w / (format.overlay() ? 4 : 16));
+        int width;
+        try {
+            width = borderWidth.isPresent()
+                    ? Math.max(1, borderWidth.get() * w / (type == null ? w : albedoWidth(resourceManager)))
+                    : Math.max(1, w / (format.overlay() ? 4 : 16));
+        } catch (IOException | RuntimeException e) {
+            inputs.close();
+            throw e;
+        }
         return new Inputs(base != null || this.base.isEmpty() ? base : neutral(w, h, type), border != null ? border : neutral(w, h, type),
                 this.corner.isPresent() && corner == null ? neutral(w, h, type) : corner, width);
     }
