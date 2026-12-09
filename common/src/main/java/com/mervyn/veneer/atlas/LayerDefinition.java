@@ -3,6 +3,7 @@ package com.mervyn.veneer.atlas;
 import com.mervyn.veneer.composite.Animate;
 import com.mervyn.veneer.composite.BlendMode;
 import com.mervyn.veneer.composite.Geometry;
+import com.mervyn.veneer.composite.NormalFromHeight;
 import com.mervyn.veneer.composite.Transform;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
@@ -18,7 +19,8 @@ import java.util.regex.Pattern;
 public record LayerDefinition(Optional<Identifier> texture, BlendMode blend, OptionalInt tint, Optional<Identifier> mask, boolean invertMask,
                               boolean optional, float opacity, int rotate, boolean flipX, boolean flipY,
                               ColorDefinition color, Optional<Animate> animate, Geometry geometry,
-                              Optional<Generate> generate, Optional<Condition> when) {
+                              Optional<Generate> generate, Optional<Condition> when,
+                              Optional<NormalFromHeight> normalFromHeight) {
     private static final Pattern HEX_RGB = Pattern.compile("#?[0-9a-fA-F]{6}");
 
     public static final Codec<Integer> TINT_CODEC = Codec.either(Codec.STRING, Codec.INT).comapFlatMap(
@@ -51,7 +53,8 @@ public record LayerDefinition(Optional<Identifier> texture, BlendMode blend, Opt
                 Animate.CODEC.optionalFieldOf("animate").forGetter(LayerDefinition::animate),
                 Geometry.CODEC.forGetter(LayerDefinition::geometry),
                 Generate.CODEC.optionalFieldOf("generate").forGetter(LayerDefinition::generate),
-                Condition.CODEC.optionalFieldOf("when").forGetter(LayerDefinition::when)
+                Condition.CODEC.optionalFieldOf("when").forGetter(LayerDefinition::when),
+                NormalFromHeight.CODEC.optionalFieldOf("normal_from_height").forGetter(LayerDefinition::normalFromHeight)
         ).apply(instance, LayerDefinition::new)).validate(layer -> layer.texture.isPresent() == layer.generate.isPresent()
                 ? DataResult.error(() -> "A layer needs either texture or generate, not both")
                 : DataResult.success(layer));
