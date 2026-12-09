@@ -21,6 +21,13 @@
 - `metadata_source` counts a template call as one layer
 - `$self` works in `palette` and `gradient_map` too
 - Continuity tiles exist before Continuity looks for them, they used to come up missing
+- new blend modes: `subtract`, `difference`, `soft_light`, `hard_light`, `hue`, `color`
+- `posterize` and `dither` color options on layers
+- `bevel` generated layer, light top and left edges, dark bottom and right
+- `normal_from_height` on layers, makes a `_n` from the texture's brightness when there's no real one
+- `continuity_random` ctm format, seeded variations of one texture for `method=random`
+- `date` condition, for holiday textures that switch on by themselves
+- `/veneer preview <sprite>` shows one result with its maps and animation
 
 ## 0.1.1
 
