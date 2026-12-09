@@ -194,4 +194,11 @@ class CtmPbrTest {
         assertEquals(BASE_NORMAL, normals.getRGB(16, 4));
         assertEquals(PixelMath.swap(PbrType.NORMAL.neutralAbgr()), normals.getRGB(17, 5));
     }
+
+    @Test
+    void sheetWithMismatchedMapsIsNotServed() {
+        TestPack pack = pack().png(ResourceLocation.parse("mypack:textures/block/glass_border_n.png"), 8, 8, (x, y) -> BASE_NORMAL);
+        parse("fusion_compact").run(pack, output);
+        assertTrue(pack.getResource(ResourceLocation.parse("mypack:textures/block/glass_n.png")).isEmpty());
+    }
 }

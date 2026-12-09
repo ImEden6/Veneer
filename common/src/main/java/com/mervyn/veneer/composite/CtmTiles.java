@@ -22,6 +22,7 @@ public final class CtmTiles {
                                    Connection topLeft, Connection topRight, Connection bottomLeft, Connection bottomRight) {
         int w = base.getWidth();
         int h = base.getHeight();
+        borderWidth = Math.min(borderWidth, Math.min(w, h) / 2);
         NativeImage tile = new NativeImage(w, h, true);
         for (int y = 0; y < h; y++) {
             boolean top = y < h / 2;
@@ -88,6 +89,9 @@ public final class CtmTiles {
             }
             try (NativeImage tile = tiles.apply(cells[i])) {
                 tile.copyRect(sheet, 0, 0, i % columns * w, i / columns * h, w, h, false, false);
+            } catch (RuntimeException e) {
+                sheet.close();
+                throw e;
             }
         }
         return sheet;

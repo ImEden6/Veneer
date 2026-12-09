@@ -126,4 +126,12 @@ class CtmTilesTest {
             assertEquals(0, PixelMath.argb(tile, 2, 2));
         }
     }
+
+    @Test
+    void borderWiderThanHalfTheTileIsClamped() {
+        try (NativeImage tile = CtmTiles.tile(base, border, null, 9, 0)) {
+            assertEquals(C, PixelMath.argb(tile, 0, 0));
+            assertEquals(E, PixelMath.argb(tile, 1, 0));
+        }
+    }
 }
