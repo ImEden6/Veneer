@@ -6,6 +6,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.client.resources.metadata.animation.FrameSize;
 import net.minecraft.util.ExtraCodecs;
+import net.minecraft.util.Mth;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,8 +16,9 @@ public record CompositeSettings(int metadataSource, int maxFrames, boolean pbr, 
                                 Optional<Condition> when) {
     private static final Codec<FrameSize> SIZE_CODEC = Codec.INT.listOf().comapFlatMap(
             values -> values.size() == 2 && values.get(0) > 0 && values.get(1) > 0
+                    && Mth.isPowerOfTwo(values.get(0)) && Mth.isPowerOfTwo(values.get(1))
                     ? DataResult.success(new FrameSize(values.get(0), values.get(1)))
-                    : DataResult.error(() -> "size needs [width, height] above 0, got " + values),
+                    : DataResult.error(() -> "size needs [width, height] as powers of two, got " + values),
             size -> List.of(size.width(), size.height()));
 
     public static final MapCodec<CompositeSettings> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
