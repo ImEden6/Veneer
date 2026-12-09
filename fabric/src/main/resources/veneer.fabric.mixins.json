@@ -5,7 +5,8 @@
   "client": [
     "SpriteSourcesAccessor",
     "MultiPackResourceManagerMixin",
-    "ReloadableResourceManagerMixin"
+    "ReloadableResourceManagerMixin",
+    "SimpleTextureMixin"
   ],
   "injectors": {
     "defaultRequire": 1
