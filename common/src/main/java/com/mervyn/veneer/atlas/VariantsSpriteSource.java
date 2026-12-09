@@ -86,7 +86,7 @@ public record VariantsSpriteSource(String suffix, Optional<Match> sources, List<
         List<Either<LayerDefinition, TemplateCall>> resolved = layers.stream()
                 .map(entry -> entry.mapBoth(layer -> new LayerDefinition(layer.texture().map(texture -> self(texture, sprite)), layer.blend(), layer.tint(),
                         layer.mask().map(mask -> self(mask, sprite)), layer.invertMask(), layer.optional(),
-                        layer.opacity(), layer.rotate(), layer.flipX(), layer.flipY(), layer.color(), layer.animate(), layer.geometry(), layer.generate(), layer.when()),
+                        layer.opacity(), layer.rotate(), layer.flipX(), layer.flipY(), layer.color().mapTextures(texture -> self(texture, sprite)), layer.animate(), layer.geometry(), layer.generate(), layer.when()),
                         call -> call.withSelf(sprite)))
                 .toList();
         return new CompositeSpriteSource(sprite.withPath(sprite.getPath() + "_" + suffix), resolved, settings);

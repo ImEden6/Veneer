@@ -88,4 +88,16 @@ class VariantsSpriteSourceTest {
         assertEquals("textures/block", new VariantsSpriteSource.Match(Optional.empty(), "block/").directory());
         assertEquals("textures", new VariantsSpriteSource.Match(Optional.empty(), "").directory());
     }
+
+    @Test
+    void selfIsSwappedInColorTextures() {
+        VariantsSpriteSource source = parse("""
+                {"suffix": "dyed", "sprites": ["minecraft:block/stone"], "layers": [
+                  {"texture": "$self", "palette": {"key": "$self", "target": "mypack:palette/red"}, "gradient_map": "$self"}
+                ]}""");
+        ColorDefinition color = source.expand(STONE).layers().get(0).left().orElseThrow().color();
+        assertEquals(STONE, color.palette().orElseThrow().key());
+        assertEquals(ResourceLocation.parse("mypack:palette/red"), color.palette().orElseThrow().target());
+        assertEquals(Optional.of(STONE), color.gradientMap().orElseThrow().texture());
+    }
 }

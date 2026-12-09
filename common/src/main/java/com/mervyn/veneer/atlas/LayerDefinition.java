@@ -47,7 +47,7 @@ public record LayerDefinition(Optional<ResourceLocation> texture, BlendMode blen
                 ROTATE_CODEC.optionalFieldOf("rotate", 0).forGetter(LayerDefinition::rotate),
                 Codec.BOOL.optionalFieldOf("flip_x", false).forGetter(LayerDefinition::flipX),
                 Codec.BOOL.optionalFieldOf("flip_y", false).forGetter(LayerDefinition::flipY),
-                ColorDefinition.CODEC.forGetter(LayerDefinition::color),
+                ColorDefinition.codec(textureCodec).forGetter(LayerDefinition::color),
                 Animate.CODEC.optionalFieldOf("animate").forGetter(LayerDefinition::animate),
                 Geometry.CODEC.forGetter(LayerDefinition::geometry),
                 Generate.CODEC.optionalFieldOf("generate").forGetter(LayerDefinition::generate),
