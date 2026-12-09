@@ -17,8 +17,10 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> gradientMap, Optional<ColorOps.Hsv> hsv) {
-    public static final ColorDefinition NONE = new ColorDefinition(Optional.empty(), Optional.empty(), Optional.empty());
+public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> gradientMap, Optional<ColorOps.Hsv> hsv,
+                              Optional<Levels> levels, Optional<Float> contrast) {
+    public static final ColorDefinition NONE = new ColorDefinition(Optional.empty(), Optional.empty(), Optional.empty(),
+            Optional.empty(), Optional.empty());
 
     private static final Codec<ColorOps.Hsv> HSV_CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.FLOAT.optionalFieldOf("hue", 0.0F).forGetter(ColorOps.Hsv::hue),
@@ -29,7 +31,9 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
     public static final MapCodec<ColorDefinition> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Palette.CODEC.optionalFieldOf("palette").forGetter(ColorDefinition::palette),
             Gradient.CODEC.optionalFieldOf("gradient_map").forGetter(ColorDefinition::gradientMap),
-            HSV_CODEC.optionalFieldOf("hsv").forGetter(ColorDefinition::hsv)
+            HSV_CODEC.optionalFieldOf("hsv").forGetter(ColorDefinition::hsv),
+            Levels.CODEC.optionalFieldOf("levels").forGetter(ColorDefinition::levels),
+            Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("contrast").forGetter(ColorDefinition::contrast)
     ).apply(instance, ColorDefinition::new));
 
     public List<ResourceLocation> textures() {
@@ -71,7 +75,8 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
                 table = table(gradient.stops());
             }
         }
-        return DataResult.success(new ColorOps(paletteMap, table, hsv.orElse(null)));
+        int[] curve = levels.isEmpty() && contrast.isEmpty() ? null : levels.orElse(Levels.NONE).curve(contrast.orElse(1.0F));
+        return DataResult.success(new ColorOps(paletteMap, table, hsv.orElse(null), curve));
     }
 
     static int[] table(List<Stop> unsorted) {
@@ -84,6 +89,26 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
             bgr[i] = (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF;
         }
         return ColorOps.gradientTable(at, bgr);
+    }
+
+    public record Levels(int inBlack, int inWhite, float gamma, int outBlack, int outWhite) {
+        static final Levels NONE = new Levels(0, 255, 1.0F, 0, 255);
+        private static final Codec<List<Integer>> RANGE = Codec.intRange(0, 255).listOf().validate(range -> range.size() == 2
+                ? DataResult.success(range)
+                : DataResult.error(() -> "expected [low, high] from 0 to 255, got " + range));
+
+        static final Codec<Levels> CODEC = RecordCodecBuilder.<Levels>create(instance -> instance.group(
+                RANGE.optionalFieldOf("input", List.of(0, 255)).forGetter(levels -> List.of(levels.inBlack, levels.inWhite)),
+                Codec.floatRange(0.01F, 10.0F).optionalFieldOf("gamma", 1.0F).forGetter(Levels::gamma),
+                RANGE.optionalFieldOf("output", List.of(0, 255)).forGetter(levels -> List.of(levels.outBlack, levels.outWhite))
+        ).apply(instance, (input, gamma, output) -> new Levels(input.get(0), input.get(1), gamma, output.get(0), output.get(1))))
+                .validate(levels -> levels.inBlack < levels.inWhite
+                        ? DataResult.success(levels)
+                        : DataResult.error(() -> "levels input low has to be below high"));
+
+        int[] curve(float contrast) {
+            return ColorOps.curve(inBlack, inWhite, gamma, outBlack, outWhite, contrast);
+        }
     }
 
     public record Pixels(int width, int[] abgr) {

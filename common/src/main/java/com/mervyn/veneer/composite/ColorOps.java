@@ -5,11 +5,12 @@ import org.jetbrains.annotations.Nullable;
 import java.awt.Color;
 import java.util.Map;
 
-public record ColorOps(@Nullable Map<Integer, Integer> palette, int @Nullable [] gradient, @Nullable Hsv hsv) {
-    public static final ColorOps NONE = new ColorOps(null, null, null);
+public record ColorOps(@Nullable Map<Integer, Integer> palette, int @Nullable [] gradient, @Nullable Hsv hsv,
+                       int @Nullable [] curve) {
+    public static final ColorOps NONE = new ColorOps(null, null, null, null);
 
     public boolean isNone() {
-        return palette == null && gradient == null && hsv == null;
+        return palette == null && gradient == null && hsv == null && curve == null;
     }
 
     public int apply(int abgr) {
@@ -27,7 +28,22 @@ public record ColorOps(@Nullable Map<Integer, Integer> palette, int @Nullable []
         if (hsv != null) {
             bgr = hsv.apply(bgr);
         }
+        if (curve != null) {
+            bgr = curve[bgr >> 16 & 0xFF] << 16 | curve[bgr >> 8 & 0xFF] << 8 | curve[bgr & 0xFF];
+        }
         return alpha | bgr;
+    }
+
+    public static int[] curve(int inBlack, int inWhite, float gamma, int outBlack, int outWhite, float contrast) {
+        int[] curve = new int[256];
+        for (int i = 0; i < 256; i++) {
+            float t = Math.clamp((i - inBlack) / (float) (inWhite - inBlack), 0.0F, 1.0F);
+            t = (float) Math.pow(t, 1.0 / gamma);
+            t = (outBlack + t * (outWhite - outBlack)) / 255.0F;
+            t = (t - 0.5F) * contrast + 0.5F;
+            curve[i] = Math.round(Math.clamp(t, 0.0F, 1.0F) * 255.0F);
+        }
+        return curve;
     }
 
     public static int luminance(int bgr) {
