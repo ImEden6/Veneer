@@ -114,6 +114,17 @@ class VeneerDumpTest {
     }
 
     @Test
+    void idsListRecordedAndStandaloneComposites() {
+        TestPack pack = pack().json(Identifier.parse("mypack:veneer/textures/entity/thing.json"), """
+                {"layers": [{"texture": "minecraft:block/stone"}]}""");
+        composite("""
+                {"sprite": "mypack:block/red_stone", "layers": [{"texture": "minecraft:block/stone", "tint": "#FF0000"}]}""").run(pack, OUTPUT);
+        assertEquals(java.util.List.of(Identifier.parse("mypack:block/red_stone"), Identifier.parse("mypack:entity/thing")), VeneerDump.ids(pack));
+        assertEquals(Identifier.parse("mypack:entity/thing"), VeneerDump.find(pack, Identifier.parse("mypack:entity/thing")).sprite());
+        assertEquals(null, VeneerDump.find(pack, Identifier.parse("mypack:block/nope")));
+    }
+
+    @Test
     void oldDumpsAreCleared() throws IOException {
         Path stale = dir.resolve("assets/old/textures/gone.png");
         Files.createDirectories(stale.getParent());

@@ -25,6 +25,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceMetadata;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Util;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,6 +37,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -55,6 +58,44 @@ public final class VeneerDump {
 
     public static void clear() {
         COMPOSITES.clear();
+    }
+
+    public static List<Identifier> ids(ResourceManager resourceManager) {
+        Set<Identifier> ids = new TreeSet<>(COMPOSITES.keySet());
+        standalone(resourceManager).forEach(source -> ids.add(source.sprite()));
+        return List.copyOf(ids);
+    }
+
+    @Nullable
+    public static CompositeSpriteSource find(ResourceManager resourceManager, Identifier sprite) {
+        CompositeSpriteSource recorded = COMPOSITES.get(sprite);
+        if (recorded != null) {
+            return recorded;
+        }
+        return standalone(resourceManager).stream().filter(source -> source.sprite().equals(sprite)).findFirst().orElse(null);
+    }
+
+    public static void preview(Identifier sprite, Consumer<Component> feedback) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ResourceManager resourceManager = minecraft.getResourceManager();
+        feedback.accept(Component.literal("Building " + sprite + "..."));
+        Util.backgroundExecutor().execute(() -> {
+            CompositeSpriteSource source = find(resourceManager, sprite);
+            CompositeSpriteSource.Albedo albedo = source == null ? null : VeneerPbrRegistry.resolve(() -> source.compositeAlbedo(resourceManager));
+            if (albedo == null) {
+                Component message = Component.literal(source == null ? "No Veneer texture " + sprite : "Failed to build " + sprite + ", see the log")
+                        .withStyle(ChatFormatting.RED);
+                minecraft.execute(() -> feedback.accept(message));
+                return;
+            }
+            CompositeSpriteSource.PbrImage[] maps = new CompositeSpriteSource.PbrImage[PbrType.values().length];
+            for (PbrType type : PbrType.values()) {
+                if (VeneerPbrRegistry.resolve(() -> source.hasPbr(resourceManager, type))) {
+                    maps[type.ordinal()] = VeneerPbrRegistry.resolve(() -> source.compositePbr(resourceManager, type));
+                }
+            }
+            minecraft.execute(() -> minecraft.setScreen(new PreviewScreen(sprite, albedo, maps[PbrType.NORMAL.ordinal()], maps[PbrType.SPECULAR.ordinal()])));
+        });
     }
 
     public static void start(Consumer<Component> feedback) {
