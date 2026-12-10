@@ -80,8 +80,13 @@ public record CompositeSpriteSource(ResourceLocation sprite, List<Either<LayerDe
     }
 
     private boolean hasPbr(ResourceManager resourceManager, List<Input> inputs, PbrType type) {
-        return settings.pbr() && VeneerPbrRegistry.resolve(() -> companions(resourceManager, inputs, type)).stream()
-                .anyMatch(Optional::isPresent);
+        return settings.pbr() && (VeneerPbrRegistry.resolve(() -> companions(resourceManager, inputs, type)).stream()
+                .anyMatch(Optional::isPresent) || type == PbrType.NORMAL && inputs.stream().anyMatch(CompositeSpriteSource::generatesNormal));
+    }
+
+    private static boolean generatesNormal(Input input) {
+        return input.active() && input.layer().normalFromHeight().isPresent()
+                && (input.texture().isPresent() || input.layer().generate().filter(generate -> !generate.readsBelow()).isPresent());
     }
 
     @Nullable
@@ -248,6 +253,11 @@ public record CompositeSpriteSource(ResourceLocation sprite, List<Either<LayerDe
                         return null;
                     }
                     companion = animateCompanion(companion, source, opened);
+                } else if (type == PbrType.NORMAL && source.image() != null && source.layer().normalFromHeight().isPresent()) {
+                    NativeImage normals = source.layer().normalFromHeight().get().strip(source.image(),
+                            source.size().width(), source.size().height(), source.layer().geometry());
+                    opened.add(normals);
+                    companion = new Companion(normals, source.size());
                 }
                 loaded.add(companion);
             }
