@@ -41,7 +41,8 @@ import java.util.stream.Stream;
 public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<ResourceLocation> base, Optional<ResourceLocation> border,
                               Optional<ResourceLocation> corner, Optional<ResourceLocation> overlay,
                               Optional<Integer> borderWidth, Optional<Condition> when,
-                              Optional<JsonObject> fusion) implements SpriteSource {
+                              Optional<JsonObject> fusion, Optional<Integer> count, Optional<Long> seed,
+                              Optional<Boolean> rotate, Optional<Boolean> flip, Optional<Jitter> jitter) implements SpriteSource {
     public static SpriteSourceType TYPE;
 
     private static final Codec<JsonObject> FUSION_EXTRA = ExtraCodecs.JSON.comapFlatMap(json -> {
@@ -63,7 +64,12 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
             ResourceLocation.CODEC.optionalFieldOf("overlay").forGetter(CtmSpriteSource::overlay),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("border_width").forGetter(CtmSpriteSource::borderWidth),
             Condition.CODEC.optionalFieldOf("when").forGetter(CtmSpriteSource::when),
-            FUSION_EXTRA.optionalFieldOf("fusion").forGetter(CtmSpriteSource::fusion)
+            FUSION_EXTRA.optionalFieldOf("fusion").forGetter(CtmSpriteSource::fusion),
+            Codec.intRange(1, 64).optionalFieldOf("count").forGetter(CtmSpriteSource::count),
+            Codec.LONG.optionalFieldOf("seed").forGetter(CtmSpriteSource::seed),
+            Codec.BOOL.optionalFieldOf("rotate").forGetter(CtmSpriteSource::rotate),
+            Codec.BOOL.optionalFieldOf("flip").forGetter(CtmSpriteSource::flip),
+            Jitter.CODEC.optionalFieldOf("jitter").forGetter(CtmSpriteSource::jitter)
     ).apply(instance, CtmSpriteSource::new)).validate(CtmSpriteSource::check);
 
     private static final Map<String, Integer> ATHENA = Map.of(
@@ -100,7 +106,7 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
         }
         if (format.continuity()) {
             registerTiles(pbr);
-            VeneerConstants.LOGGER.info("Serving {} Continuity tiles under {}", format.cells.length, sprite);
+            VeneerConstants.LOGGER.info("Serving {} Continuity tiles under {}", tileCount(), sprite);
             return;
         }
 
@@ -121,18 +127,32 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
     }
 
     private void registerTiles(List<PbrType> pbr) {
-        for (int i = 0; i < format.cells.length; i++) {
-            VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + ".png"), new TileRecipe(this, format.cells[i], null));
+        for (int i = 0; i < tileCount(); i++) {
+            int bits = format.random() ? i : format.cells[i];
+            VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + ".png"), new TileRecipe(this, bits, null));
             for (PbrType type : pbr) {
                 VeneerPbrRegistry.register(withSuffix(sprite, "/" + i + type.suffix() + ".png"),
-                        new TileRecipe(this, format.cells[i], type));
+                        new TileRecipe(this, bits, type));
             }
         }
+    }
+
+    private int tileCount() {
+        return format.random() ? count.orElse(4) : format.cells.length;
     }
 
     private static DataResult<CtmSpriteSource> check(CtmSpriteSource source) {
         if (source.fusion.isPresent() && source.format.fusionLayout == null) {
             return DataResult.error(() -> "fusion only works with the fusion_* formats");
+        }
+        boolean randomFields = Stream.of(source.count, source.seed, source.rotate, source.flip, source.jitter).anyMatch(Optional::isPresent);
+        if (randomFields && !source.format.random()) {
+            return DataResult.error(() -> "count, seed, rotate, flip and jitter only work with continuity_random");
+        }
+        if (source.format.random()) {
+            return source.base.isPresent() && source.border.isEmpty() && source.corner.isEmpty() && source.overlay.isEmpty()
+                    ? DataResult.success(source)
+                    : DataResult.error(() -> "continuity_random takes base, not border, corner or overlay");
         }
         if (source.format.overlay()) {
             return source.overlay.isPresent() && source.base.isEmpty() && source.border.isEmpty() && source.corner.isEmpty()
@@ -151,6 +171,11 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
     NativeImage drawTile(Inputs inputs, int bits, @Nullable PbrType type) {
         if (format.overlay()) {
             return CtmTiles.overlay(inputs.border, inputs.borderWidth, bits, type == null ? 0 : PixelMath.swap(type.neutralAbgr()));
+        }
+        if (format.random()) {
+            Jitter jitter = this.jitter.orElse(Jitter.NONE);
+            return CtmTiles.variant(inputs.base, bits, seed.orElse(0L), rotate.orElse(true), flip.orElse(true),
+                    jitter.hue(), jitter.value(), type);
         }
         return CtmTiles.tile(inputs.base, inputs.border, inputs.corner, inputs.borderWidth, bits);
     }
@@ -185,7 +210,7 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
     @Nullable
     private Inputs open(ResourceManager resourceManager, @Nullable PbrType type) throws IOException {
         String suffix = type == null ? "" : type.suffix();
-        ResourceLocation edges = this.border.or(() -> overlay).orElseThrow();
+        ResourceLocation edges = this.border.or(() -> overlay).or(() -> this.base).orElseThrow();
         NativeImage base = null;
         NativeImage border = null;
         NativeImage corner = null;
@@ -265,6 +290,15 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
     @Override
     public SpriteSourceType type() {
         return TYPE;
+    }
+
+    public record Jitter(float hue, float value) {
+        static final Jitter NONE = new Jitter(0.0F, 0.0F);
+
+        static final Codec<Jitter> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.FLOAT.optionalFieldOf("hue", 0.0F).forGetter(Jitter::hue),
+                Codec.floatRange(0.0F, 1.0F).optionalFieldOf("value", 0.0F).forGetter(Jitter::value)
+        ).apply(instance, Jitter::new));
     }
 
     record Inputs(@Nullable NativeImage base, @Nullable NativeImage border, @Nullable NativeImage corner,
@@ -382,7 +416,8 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
         CONTINUITY_HORIZONTAL(null, 0, new int[]{0x04, 0x44, 0x40, 0x00}),
         CONTINUITY_VERTICAL(null, 0, new int[]{0x01, 0x11, 0x10, 0x00}),
         CONTINUITY_HORIZONTAL_VERTICAL(null, 0, new int[]{0x04, 0x44, 0x40, 0x00, 0x01, 0x11, 0x10}),
-        CONTINUITY_VERTICAL_HORIZONTAL(null, 0, new int[]{0x01, 0x11, 0x10, 0x00, 0x04, 0x44, 0x40});
+        CONTINUITY_VERTICAL_HORIZONTAL(null, 0, new int[]{0x01, 0x11, 0x10, 0x00, 0x04, 0x44, 0x40}),
+        CONTINUITY_RANDOM(null, 0, new int[0]);
 
         static final Codec<Format> CODEC = StringRepresentable.fromEnum(Format::values);
 
@@ -398,6 +433,10 @@ public record CtmSpriteSource(Format format, ResourceLocation sprite, Optional<R
 
         boolean overlay() {
             return this == FUSION_OVERLAY || this == CONTINUITY_OVERLAY;
+        }
+
+        boolean random() {
+            return this == CONTINUITY_RANDOM;
         }
 
         boolean continuity() {
