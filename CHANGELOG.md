@@ -1,6 +1,6 @@
 # Changelog
 
-## unreleased
+## 1.0.0
 
 - `veneer:variants` sprite source, runs one layer recipe over many sprites and stitches `<sprite>_<suffix>` copies
 - composites for entity and other non-atlas textures, from `veneer/textures/<path>.json`. can replace existing textures, `_n`/`_s` included
@@ -28,6 +28,7 @@
 - `continuity_random` ctm format, seeded variations of one texture for `method=random`
 - `date` condition, for holiday textures that switch on by themselves
 - `/veneer preview <sprite>` shows one result with its maps and animation
+- the preview border is the `veneer:preview_frame` gui sprite, packs can restyle it
 
 ## 0.1.1
 
