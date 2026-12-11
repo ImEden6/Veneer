@@ -16,14 +16,15 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Random;
 
-public record Generate(Kind type, int color, List<ColorDefinition.Stop> stops, Direction direction, long seed,
-                       int scale, Optional<Integer> width, Optional<Geometry.Offset> offset) {
+public record Generate(Kind type, Optional<Integer> color, Optional<Integer> shade, List<ColorDefinition.Stop> stops,
+                       Direction direction, long seed, int scale, Optional<Integer> width, Optional<Geometry.Offset> offset) {
     private static final List<ColorDefinition.Stop> BLACK_TO_WHITE =
             List.of(new ColorDefinition.Stop(0.0F, 0x000000), new ColorDefinition.Stop(1.0F, 0xFFFFFF));
 
     public static final Codec<Generate> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Kind.CODEC.fieldOf("type").forGetter(Generate::type),
-            LayerDefinition.TINT_CODEC.optionalFieldOf("color", 0x000000).forGetter(Generate::color),
+            LayerDefinition.TINT_CODEC.optionalFieldOf("color").forGetter(Generate::color),
+            LayerDefinition.TINT_CODEC.optionalFieldOf("shade").forGetter(Generate::shade),
             ExtraCodecs.nonEmptyList(ColorDefinition.Stop.CODEC.listOf()).optionalFieldOf("stops", BLACK_TO_WHITE)
                     .forGetter(Generate::stops),
             Direction.CODEC.optionalFieldOf("direction", Direction.VERTICAL).forGetter(Generate::direction),
@@ -40,15 +41,19 @@ public record Generate(Kind type, int color, List<ColorDefinition.Stop> stops, D
     public NativeImage render(int w, int h) {
         int[] table = ColorDefinition.table(stops);
         float[] grid = type == Kind.NOISE ? grid(w, h) : null;
+        int light = color.orElse(type == Kind.BEVEL ? 0xFFFFFF : 0x000000);
+        int dark = shade.orElse(0x000000);
+        int strip = width.orElse(1);
         NativeImage image = new NativeImage(w, h, true);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
-                int rgb = switch (type) {
-                    case GRADIENT -> abgrToRgb(table[Math.round(gradientAt(x, y, w, h) * 255.0F)]);
-                    case NOISE -> abgrToRgb(table[Math.round(noiseAt(grid, x, y, w, h) * 255.0F)]);
-                    default -> color;
+                int argb = switch (type) {
+                    case GRADIENT -> 0xFF000000 | abgrToRgb(table[Math.round(gradientAt(x, y, w, h) * 255.0F)]);
+                    case NOISE -> 0xFF000000 | abgrToRgb(table[Math.round(noiseAt(grid, x, y, w, h) * 255.0F)]);
+                    case BEVEL -> bevelAt(x, y, w, h, strip, light, dark);
+                    default -> 0xFF000000 | light;
                 };
-                PixelMath.setArgb(image, x, y, 0xFF000000 | rgb);
+                PixelMath.setArgb(image, x, y, argb);
             }
         }
         return image;
@@ -64,7 +69,8 @@ public record Generate(Kind type, int color, List<ColorDefinition.Stop> stops, D
                 alpha[y * w + x] = FastColor.ARGB32.alpha(PixelMath.argb(dst, x, yOffset + y));
             }
         }
-        int abgr = PixelMath.pack(0, color & 0xFF, color >> 8 & 0xFF, color >> 16 & 0xFF);
+        int rgb = color.orElse(0x000000);
+        int abgr = PixelMath.pack(0, rgb & 0xFF, rgb >> 8 & 0xFF, rgb >> 16 & 0xFF);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int strongest = 0;
@@ -94,6 +100,15 @@ public record Generate(Kind type, int color, List<ColorDefinition.Stop> stops, D
                 PixelMath.setArgb(dst, x, yOffset + y, PixelMath.swap(BlendMode.NORMAL.blend(pixel, existing)));
             }
         }
+    }
+
+    private static int bevelAt(int x, int y, int w, int h, int strip, int light, int dark) {
+        int fromLight = Math.min(x, y);
+        int fromDark = Math.min(w - 1 - x, h - 1 - y);
+        if (Math.min(fromLight, fromDark) >= strip) {
+            return 0;
+        }
+        return 0xFF000000 | (fromLight <= fromDark ? light : dark);
     }
 
     private float gradientAt(int x, int y, int w, int h) {
@@ -148,7 +163,8 @@ public record Generate(Kind type, int color, List<ColorDefinition.Stop> stops, D
         GRADIENT,
         NOISE,
         OUTLINE,
-        SHADOW;
+        SHADOW,
+        BEVEL;
 
         static final Codec<Kind> CODEC = StringRepresentable.fromEnum(Kind::values);
 

@@ -124,6 +124,72 @@ class GenerateTest {
     }
 
     @Test
+    void bevelDefaultsToWhiteTopLeftAndBlackBottomRight() {
+        int[][] out = albedo(new TestPack(), ", \"size\": [4, 4]", "{\"generate\": {\"type\": \"bevel\"}}");
+        int white = 0xFFFFFFFF;
+        int black = 0xFF000000;
+        assertEquals(white, out[0][0]);
+        assertEquals(white, out[0][2]);
+        assertEquals(white, out[2][0]);
+        assertEquals(black, out[3][1]);
+        assertEquals(black, out[1][3]);
+        assertEquals(black, out[3][3]);
+        assertEquals(0, FastColor.ARGB32.alpha(out[1][1]));
+        assertEquals(0, FastColor.ARGB32.alpha(out[1][2]));
+        assertEquals(0, FastColor.ARGB32.alpha(out[2][2]));
+    }
+
+    @Test
+    void bevelSplitsTheTopRightAndBottomLeftCorners() {
+        int[][] out = albedo(new TestPack(), ", \"size\": [8, 8]", "{\"generate\": {\"type\": \"bevel\", \"width\": 2}}");
+        assertEquals(0xFFFFFFFF, out[0][7]);
+        assertEquals(0xFFFFFFFF, out[0][6]);
+        assertEquals(0xFFFFFFFF, out[1][6]);
+        assertEquals(0xFF000000, out[1][7]);
+        assertEquals(0xFFFFFFFF, out[7][0]);
+        assertEquals(0xFFFFFFFF, out[6][0]);
+        assertEquals(0xFFFFFFFF, out[6][1]);
+        assertEquals(0xFF000000, out[7][1]);
+        assertEquals(0, FastColor.ARGB32.alpha(out[2][2]));
+        assertEquals(0, FastColor.ARGB32.alpha(out[5][5]));
+    }
+
+    @Test
+    void bevelUsesColorAndShade() {
+        int[][] out = albedo(new TestPack(), ", \"size\": [4, 4]",
+                "{\"generate\": {\"type\": \"bevel\", \"color\": \"#FF0000\", \"shade\": \"#0000FF\"}}");
+        assertEquals(RED, out[0][0]);
+        assertEquals(RED, out[2][0]);
+        assertEquals(BLUE, out[3][2]);
+        assertEquals(BLUE, out[2][3]);
+    }
+
+    @Test
+    void bevelLayerOpacityControlsStrength() {
+        int[][] out = albedo(new TestPack(), ", \"size\": [4, 4]", "{\"generate\": {\"type\": \"bevel\"}, \"opacity\": 0.5}");
+        assertEquals(128, FastColor.ARGB32.alpha(out[0][0]));
+        assertEquals(128, FastColor.ARGB32.alpha(out[3][3]));
+        assertEquals(0, FastColor.ARGB32.alpha(out[1][1]));
+    }
+
+    @Test
+    void bevelBlendsOverTheLayersBelow() {
+        int[][] out = albedo(new TestPack().png(BASE, 4, 4, (x, y) -> 0xFF808080), "",
+                "{\"texture\": \"minecraft:block/base\"}, {\"generate\": {\"type\": \"bevel\"}, \"blend\": \"multiply\"}");
+        assertEquals(0xFF808080, out[0][0]);
+        assertEquals(0xFF000000, out[3][3]);
+        assertEquals(0xFF808080, out[1][1]);
+    }
+
+    @Test
+    void badBevelFieldsFailToParse() {
+        for (String fields : new String[]{"\"shade\": \"red\"", "\"width\": -1"}) {
+            String json = "{\"sprite\": \"veneer:block/out\", \"size\": [4, 4], \"layers\": [{\"generate\": {\"type\": \"bevel\", " + fields + "}}]}";
+            assertTrue(CompositeSpriteSource.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString(json)).isError(), fields);
+        }
+    }
+
+    @Test
     void generatedLayersCoverPbrWithNeutral() {
         TestPack pack = new TestPack()
                 .png(BASE, 4, 4, (x, y) -> RED)
