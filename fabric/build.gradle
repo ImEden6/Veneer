@@ -43,3 +43,13 @@ tasks.register('shaderClient', net.fabricmc.loom.task.prod.ClientProductionRunTa
             dependencies.create("net.fabricmc.fabric-api:fabric-api:${fabric_api_version}")))
     runDir = file('run')
 }
+
+publishMods {
+    file = remapJar.archiveFile
+    modrinth {
+        requires 'fabric-api'
+    }
+    curseforge {
+        requires 'fabric-api'
+    }
+}
