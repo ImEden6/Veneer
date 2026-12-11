@@ -1,0 +1,56 @@
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: Minecraft versions
+        type: choice
+        options:
+          - both
+          - '1.21.1'
+          - '26.1.2'
+      release_type:
+        description: Release type
+        type: choice
+        options:
+          - release
+          - beta
+          - alpha
+      dry_run:
+        description: Dry run, print what would be uploaded without uploading
+        type: boolean
+        default: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: release
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        mc: ${{ fromJSON(inputs.versions == 'both' && '["1.21.1","26.1.2"]' || format('["{0}"]', inputs.versions)) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.mc }}/main
+
+      - name: Read java version
+        id: java
+        run: echo "version=$(grep '^java_version=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java.outputs.version }}
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: chmod +x gradlew
+
+      - name: Build and publish
+        run: ./gradlew build publishMods -Prelease_type=${{ inputs.release_type }} -Pdry_run=${{ inputs.dry_run }}
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
