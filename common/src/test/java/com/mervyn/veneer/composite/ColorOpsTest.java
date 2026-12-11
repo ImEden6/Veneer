@@ -139,9 +139,17 @@ class ColorOpsTest {
     void posterizeSnapsToEvenLevels() {
         ColorOps ops = resolve(parse(", \"posterize\": 4"), Map.of());
         assertEquals(0xFF555555, ops.apply(0xFF505050, 0, 0));
-        assertEquals(0x80AAAAAA, ops.apply(0x80C0C0C0, 0, 0));
+        assertEquals(0x80AAAAAA, ops.apply(0x80B0B0B0, 0, 0));
         assertEquals(0xFFFFFFFF, ops.apply(0xFFFFFFFF, 0, 0));
         assertEquals(0xFF000000, ops.apply(0xFF101010, 0, 0));
+    }
+
+    @Test
+    void posterizeSplitsTheRangeIntoEqualBins() {
+        ColorOps ops = resolve(parse(", \"posterize\": 3"), Map.of());
+        assertEquals(0xFF000000, ops.apply(0xFF525252, 0, 0));
+        assertEquals(0xFF808080, ops.apply(0xFF888888, 0, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFFB5B5B5, 0, 0));
     }
 
     @Test
