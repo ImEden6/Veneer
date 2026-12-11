@@ -53,7 +53,7 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | field | default | what it does |
 |---|---|---|
 | `texture` | required | texture id, same format as in models. Leave it out on a `generate` layer |
-| `blend` | `"normal"` | `normal`, `multiply`, `add`, `screen`, `overlay`, `darken` or `lighten` |
+| `blend` | `"normal"` | `normal`, `multiply`, `add`, `subtract`, `difference`, `screen`, `overlay`, `soft_light`, `hard_light`, `darken`, `lighten`, `hue` or `color` |
 | `tint` | none | `"#RRGGBB"`, `"RRGGBB"` or an integer |
 | `opacity` | `1.0` | from `0.0` to `1.0` |
 | `mask` | none | texture whose alpha cuts out this layer |
@@ -66,14 +66,19 @@ Then point a model at `mypack:block/tinted_ore` like any other texture. Layers g
 | `hsv` | none | `{ "hue": 0, "saturation": 1.0, "value": 1.0 }`, hue in degrees, the other two multiply |
 | `levels` | none | `{ "input": [0, 255], "gamma": 1.0, "output": [0, 255] }`, like the levels tool in an image editor. Everything below the low input goes black, above the high one white, gamma over 1 brightens the middle |
 | `contrast` | none | `1.0` changes nothing, higher pushes colors away from middle gray, `0.0` makes it all middle gray |
+| `posterize` | none | `2` to `256`, how many steps each channel gets. Low numbers give the flat banded look |
+| `dither` | none | `{ "levels": 4, "matrix": 4 }`, cuts each channel down to `levels` steps with an ordered dither pattern instead of hard bands. `matrix` is `2`, `4` or `8`, bigger is smoother |
 | `animate` | none | turns a static texture into an animation, see below |
 | `region` | whole frame | `[x, y, w, h]`, only use this part of the texture, in its own pixels |
 | `offset` | none | `[x, y]`, draw the layer at its own size at this spot instead of stretching it over the sprite. Anything past the edge gets cut off |
 | `tile` | `false` | repeat the layer at its own size across the whole sprite, starting from `offset` if there is one |
 | `generate` | none | draw the layer instead of loading a texture, see below |
+| `normal_from_height` | none | `{ "strength": 1.0 }`, makes a `_n` for this layer out of its own brightness, see [Normal and specular maps](#normal-and-specular-maps) |
 | `when` | none | skip the layer unless this holds, see [Conditions](#conditions) |
 
-Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `levels`, then `contrast`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. None of the color options touch alpha.
+Color changes happen in a fixed order: `palette`, then `gradient_map`, then `hsv`, then `levels`, then `contrast`, then `posterize`, then `dither`, then `tint`, then `opacity`, then the blend. `palette` only touches exact matches, anything else passes through, same idea as vanilla's `paletted_permutations` for trims. None of the color options touch alpha. The dither pattern lines up with the sprite's pixels, so it stays put across animation frames.
+
+`hue` keeps the brightness and saturation of what's below and takes the layer's hue, `color` takes hue and saturation and keeps only the brightness. That's the easy way to recolor something without losing its shading. Both work like they do in Photoshop, so a gray layer on `hue` just makes things gray.
 
 `optional` is handy for compat overlays from a mod that might not be there. It only covers the texture though, a missing mask is still an error. Masks also stay put when you rotate or flip a layer.
 
@@ -95,16 +100,23 @@ A layer can draw itself instead of using a texture. It's always the size of the 
 
 | field | default | what it does |
 |---|---|---|
-| `type` | required | `solid`, `gradient`, `noise`, `outline` or `shadow` |
-| `color` | `"#000000"` | `solid`, `outline` and `shadow` |
+| `type` | required | `solid`, `gradient`, `noise`, `outline`, `shadow` or `bevel` |
+| `color` | `"#000000"`, `"#FFFFFF"` for `bevel` | `solid`, `outline`, `shadow`, and the lit top and left edges of `bevel` |
+| `shade` | `"#000000"` | `bevel` only, the bottom and right edges |
 | `stops` | black to white | `gradient` and `noise`, list of `{ "at": 0.0, "color": "#RRGGBB" }` |
 | `direction` | `"vertical"` | `gradient` only, `vertical`, `horizontal`, `diagonal` or `radial` |
 | `seed` | `0` | `noise` only |
 | `scale` | `1` | `noise` only, size of the blobs in pixels. It wraps around the edges so it tiles on blocks |
-| `width` | `1` for `outline`, `0` for `shadow` | how far it spreads out from the pixels below |
+| `width` | `1` for `outline` and `bevel`, `0` for `shadow` | how far it spreads out from the pixels below, or how thick the `bevel` edges are |
 | `offset` | `[0, 0]` for `outline`, `[1, 1]` for `shadow` | `[x, y]`, shifts it |
 
-`outline` and `shadow` look at everything stacked below them and go underneath it, so they only show where it's see-through. They ignore `blend`, but `opacity` and `mask` still work. Generated layers have no `_n`/`_s` and count as flat there, and `outline` and `shadow` leave the maps alone.
+`outline` and `shadow` look at everything stacked below them and go underneath it, so they only show where it's see-through. They ignore `blend`, but `opacity` and `mask` still work. Generated layers have no `_n`/`_s` and count as flat there unless they use `normal_from_height`, and `outline` and `shadow` leave the maps alone.
+
+`bevel` is the old-school block edge: a light strip along the top and left, a dark one along the bottom and right, see-through in the middle. Turn `opacity` down or put it on `overlay` so it doesn't look painted on.
+
+```json
+{ "generate": { "type": "bevel" }, "blend": "overlay", "opacity": 0.4 }
+```
 
 ## Animations
 
@@ -231,8 +243,11 @@ Templates can use other templates. In variants, `$self` works inside templates t
 | `texture_exists` | a texture id or a list, all have to be real files in some resource pack. Veneer's own composites don't count |
 | `not` | another condition that has to fail |
 | `any_of` | a list of conditions, at least one has to hold |
+| `date` | `{ "from": "12-01", "to": "12-26" }`, today's month and day falls in the range, both ends included. If `from` comes after `to` it wraps over new year |
 
 Put more than one field in the same object and they all have to hold.
+
+`date` gets checked when resources load, so a texture that should switch on at midnight shows up after the next reload or restart.
 
 ## Connected textures
 
@@ -299,12 +314,38 @@ For Continuity, point `sprite` at the folder your `.properties` file sits in, li
 | `continuity_horizontal_vertical` | `horizontal+vertical` | `0-6` |
 | `continuity_vertical_horizontal` | `vertical+horizontal` | `0-6` |
 | `continuity_overlay` | `overlay` | `0-16` |
+| `continuity_random` | `random` | `0` to `count - 1` |
 
 ```properties
 method=ctm
 tiles=0-46
 matchBlocks=mypack:glass
 ```
+
+### Random
+
+`continuity_random` makes a handful of variations of one texture for Continuity's `method=random`, so a floor or a stone wall doesn't repeat so obviously. It only takes `base`, no `border`.
+
+```json
+{
+  "type": "veneer:ctm",
+  "format": "continuity_random",
+  "sprite": "mypack:optifine/ctm/cobblestone",
+  "base": "minecraft:block/cobblestone",
+  "count": 6,
+  "jitter": { "hue": 4, "value": 0.08 }
+}
+```
+
+| field | default | what it does |
+|---|---|---|
+| `count` | `4` | how many tiles, up to `64`. Tile `0` is always `base` as is |
+| `seed` | `0` | same seed, same tiles every time |
+| `rotate` | `true` | tiles get turned by a random quarter turn. Needs a square texture |
+| `flip` | `true` | tiles get mirrored sometimes |
+| `jitter` | none | `{ "hue": 0, "value": 0 }`, nudges each tile's hue by up to that many degrees either way and its brightness by up to that fraction |
+
+These only work on `continuity_random`. The `_n` and `_s` tiles get the same turns and flips but no jitter.
 
 ### Overlays
 
@@ -326,11 +367,15 @@ If any layer has a `_n` or `_s` texture next to it, Veneer composites those too,
 - For that reason `_s` animations don't get vanilla's runtime interpolation.
 - A real `_n` or `_s` file in a pack always wins over the generated one.
 
+No `_n` to start from? `normal_from_height` on a layer makes one out of the layer's brightness, bright parts stick out and dark parts sink in. It's a guess, not a hand-made map, but it gives shaders something to work with. `strength` makes the slopes steeper. It wraps around the edges so blocks still tile, follows `rotate` and the flips, and a layer that does have a real `_n` ignores it. The brightness also ends up as the height in the `_n` alpha, so shaders with parallax will push dark spots in.
+
 ## Seeing what came out
 
 Run `/veneer dump` in game. It writes everything Veneer made since the last resource reload to `.minecraft/veneer-dump/`, laid out like a resource pack: composites, variants, entity textures, CTM tiles and sheets, each with its `_n`/`_s` and an `.mcmeta` when there's animation or other metadata to keep. It runs in the background and tells you in chat when it's done. The folder gets wiped first, so copy out anything you want to keep.
 
 Handy for checking a recipe without staring at the atlas, or for baking the results into a plain pack. Add a `pack.mcmeta` and it loads without Veneer.
+
+For just one, `/veneer preview <sprite>` opens a screen with it blown up, its `_n` and `_s` next to it, and the animation playing. Tab completes every sprite and entity texture Veneer made. Like any texture animation it only moves while you're in a world.
 
 ## Building
 
