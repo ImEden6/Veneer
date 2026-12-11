@@ -20,6 +20,7 @@ import java.util.Optional;
 public final class PreviewScreen extends Screen {
     private static final int MARGIN = 20;
     private static final int GAP = 12;
+    private static final Identifier FRAME = VeneerConstants.id("preview_frame");
 
     private final Identifier sprite;
     private final int frameWidth;
@@ -80,7 +81,7 @@ public final class PreviewScreen extends Screen {
     private void draw(GuiGraphicsExtractor graphics, Layer layer, int x, int y, int scale) {
         int w = frameWidth * scale;
         int h = frameHeight * scale;
-        graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF404040);
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, FRAME, x - 1, y - 1, w + 2, h + 2);
         graphics.blit(RenderPipelines.GUI_TEXTURED, layer.id, x, y, 0f, 0f, w, h, frameWidth, frameHeight, frameWidth, frameHeight);
         graphics.text(font, layer.name, x, y + h + 3, 0xFFAAAAAA);
     }
