@@ -6,14 +6,14 @@ import java.awt.Color;
 import java.util.Map;
 
 public record ColorOps(@Nullable Map<Integer, Integer> palette, int @Nullable [] gradient, @Nullable Hsv hsv,
-                       int @Nullable [] curve) {
-    public static final ColorOps NONE = new ColorOps(null, null, null, null);
+                       int @Nullable [] curve, @Nullable Dither dither) {
+    public static final ColorOps NONE = new ColorOps(null, null, null, null, null);
 
     public boolean isNone() {
-        return palette == null && gradient == null && hsv == null && curve == null;
+        return palette == null && gradient == null && hsv == null && curve == null && dither == null;
     }
 
-    public int apply(int abgr) {
+    public int apply(int abgr, int x, int y) {
         if (PixelMath.alpha(abgr) == 0) {
             return abgr;
         }
@@ -31,17 +31,22 @@ public record ColorOps(@Nullable Map<Integer, Integer> palette, int @Nullable []
         if (curve != null) {
             bgr = curve[bgr >> 16 & 0xFF] << 16 | curve[bgr >> 8 & 0xFF] << 8 | curve[bgr & 0xFF];
         }
+        if (dither != null) {
+            bgr = dither.apply(bgr, x, y);
+        }
         return alpha | bgr;
     }
 
-    public static int[] curve(int inBlack, int inWhite, float gamma, int outBlack, int outWhite, float contrast) {
+    public static int[] curve(int inBlack, int inWhite, float gamma, int outBlack, int outWhite, float contrast,
+                              int posterize) {
         int[] curve = new int[256];
         for (int i = 0; i < 256; i++) {
             float t = Math.clamp((i - inBlack) / (float) (inWhite - inBlack), 0.0F, 1.0F);
             t = (float) Math.pow(t, 1.0 / gamma);
             t = (outBlack + t * (outWhite - outBlack)) / 255.0F;
-            t = (t - 0.5F) * contrast + 0.5F;
-            curve[i] = Math.round(Math.clamp(t, 0.0F, 1.0F) * 255.0F);
+            t = Math.clamp((t - 0.5F) * contrast + 0.5F, 0.0F, 1.0F);
+            t = Math.round(t * (posterize - 1)) / (posterize - 1.0F);
+            curve[i] = Math.round(t * 255.0F);
         }
         return curve;
     }
@@ -79,6 +84,29 @@ public record ColorOps(@Nullable Map<Integer, Integer> palette, int @Nullable []
             float value = Math.min(1.0F, hsb[2] * this.value);
             int rgb = Color.HSBtoRGB(hue - (float) Math.floor(hue), saturation, value);
             return PixelMath.pack(0, rgb & 0xFF, rgb >> 8 & 0xFF, rgb >> 16 & 0xFF);
+        }
+    }
+
+    public record Dither(int levels, int matrix) {
+        int apply(int bgr, int x, int y) {
+            float threshold = (bayer(x, y) + 0.5F) / (matrix * matrix);
+            return quantize(PixelMath.blue(bgr), threshold) << 16 | quantize(PixelMath.green(bgr), threshold) << 8
+                    | quantize(PixelMath.red(bgr), threshold);
+        }
+
+        private int quantize(int channel, float threshold) {
+            int step = (int) Math.floor(channel / 255.0F * (levels - 1) + threshold);
+            return Math.round(Math.min(step, levels - 1) * 255.0F / (levels - 1));
+        }
+
+        private int bayer(int x, int y) {
+            int value = 0;
+            for (int bit = 1; bit < matrix; bit <<= 1) {
+                int xBit = x / bit & 1;
+                int yBit = y / bit & 1;
+                value = value << 2 | (xBit ^ yBit) << 1 | yBit;
+            }
+            return value;
         }
     }
 }

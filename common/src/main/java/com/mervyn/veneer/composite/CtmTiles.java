@@ -93,7 +93,7 @@ public final class CtmTiles {
         int h = base.getHeight();
         Transform transform = index == 0 ? Transform.NONE : new Transform(rotate ? turn : 0, flip && mirror, false);
         transform.validate(w, h);
-        ColorOps jitter = index == 0 || type != null ? ColorOps.NONE : new ColorOps(null, null, new ColorOps.Hsv(hueShift, 1.0F, valueScale), null);
+        ColorOps jitter = index == 0 || type != null ? ColorOps.NONE : new ColorOps(null, null, new ColorOps.Hsv(hueShift, 1.0F, valueScale), null, null);
         NativeImage tile = new NativeImage(w, h, true);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
@@ -101,7 +101,7 @@ public final class CtmTiles {
                 if (type == PbrType.NORMAL) {
                     abgr = PbrMath.transformNormal(abgr, transform.rotate(), transform.flipX(), false);
                 }
-                PixelMath.setArgb(tile, x, y, PixelMath.swap(jitter.apply(abgr)));
+                PixelMath.setArgb(tile, x, y, PixelMath.swap(jitter.apply(abgr, x, y)));
             }
         }
         return tile;

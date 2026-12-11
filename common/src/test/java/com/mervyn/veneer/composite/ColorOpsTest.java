@@ -30,38 +30,38 @@ class ColorOpsTest {
     void noOpsLeavesPixelsAlone() {
         ColorOps ops = resolve(parse(""), Map.of());
         assertTrue(ops.isNone());
-        assertEquals(0x80123456, ops.apply(0x80123456));
+        assertEquals(0x80123456, ops.apply(0x80123456, 0, 0));
     }
 
     @Test
     void hueShiftsAroundTheWheel() {
         ColorOps ops = resolve(parse(", \"hsv\": {\"hue\": 120}"), Map.of());
-        assertEquals(0xFF00FF00, ops.apply(0xFF0000FF));
-        assertEquals(0x80FF0000, resolve(parse(", \"hsv\": {\"hue\": -120}"), Map.of()).apply(0x800000FF));
+        assertEquals(0xFF00FF00, ops.apply(0xFF0000FF, 0, 0));
+        assertEquals(0x80FF0000, resolve(parse(", \"hsv\": {\"hue\": -120}"), Map.of()).apply(0x800000FF, 0, 0));
     }
 
     @Test
     void zeroSaturationGoesGrayAndValueScales() {
-        assertEquals(0xFFFFFFFF, resolve(parse(", \"hsv\": {\"saturation\": 0}"), Map.of()).apply(0xFF0000FF));
-        assertEquals(0xFF000080, resolve(parse(", \"hsv\": {\"value\": 0.5}"), Map.of()).apply(0xFF0000FF));
+        assertEquals(0xFFFFFFFF, resolve(parse(", \"hsv\": {\"saturation\": 0}"), Map.of()).apply(0xFF0000FF, 0, 0));
+        assertEquals(0xFF000080, resolve(parse(", \"hsv\": {\"value\": 0.5}"), Map.of()).apply(0xFF0000FF, 0, 0));
     }
 
     @Test
     void gradientMapsLuminanceAndKeepsAlpha() {
         ColorOps ops = resolve(parse(", \"gradient_map\": [{\"at\": 1.0, \"color\": \"#FF0000\"}, {\"at\": 0.0, \"color\": \"#000000\"}]"),
                 Map.of());
-        assertEquals(0x800000FF, ops.apply(0x80FFFFFF));
-        assertEquals(0xFF000000, ops.apply(0xFF000000));
-        assertEquals(0xFF000080, ops.apply(0xFF808080));
+        assertEquals(0x800000FF, ops.apply(0x80FFFFFF, 0, 0));
+        assertEquals(0xFF000000, ops.apply(0xFF000000, 0, 0));
+        assertEquals(0xFF000080, ops.apply(0xFF808080, 0, 0));
     }
 
     @Test
     void gradientFromTextureSpreadsPixelsEvenly() {
         ColorOps ops = resolve(parse(", \"gradient_map\": \"mypack:palette/ramp\""),
                 Map.of(RAMP, new ColorDefinition.Pixels(3, new int[]{0xFF000000, 0xFF00FF00, 0xFFFFFFFF})));
-        assertEquals(0xFF000000, ops.apply(0xFF000000));
-        assertEquals(0xFFFFFFFF, ops.apply(0xFFFFFFFF));
-        int middle = ops.apply(colorWithLuminance(128));
+        assertEquals(0xFF000000, ops.apply(0xFF000000, 0, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFFFFFFFF, 0, 0));
+        int middle = ops.apply(colorWithLuminance(128), 0, 0);
         assertTrue(PixelMath.green(middle) > 250 && PixelMath.red(middle) < 5 && PixelMath.blue(middle) < 5);
     }
 
@@ -70,9 +70,9 @@ class ColorOpsTest {
         ColorOps ops = resolve(parse(", \"palette\": {\"key\": \"mypack:palette/key\", \"target\": \"mypack:palette/red\"}"), Map.of(
                 KEY, new ColorDefinition.Pixels(2, new int[]{0xFF111111, 0xFF222222}),
                 TARGET, new ColorDefinition.Pixels(2, new int[]{0xFF0000AA, 0xFF0000BB})));
-        assertEquals(0xFF0000AA, ops.apply(0xFF111111));
-        assertEquals(0x400000BB, ops.apply(0x40222222));
-        assertEquals(0xFF333333, ops.apply(0xFF333333));
+        assertEquals(0xFF0000AA, ops.apply(0xFF111111, 0, 0));
+        assertEquals(0x400000BB, ops.apply(0x40222222, 0, 0));
+        assertEquals(0xFF333333, ops.apply(0xFF333333, 0, 0));
     }
 
     @Test
@@ -90,7 +90,7 @@ class ColorOpsTest {
                         + ", \"hsv\": {\"hue\": 120}"),
                 Map.of(KEY, new ColorDefinition.Pixels(1, new int[]{0xFF000000}),
                         TARGET, new ColorDefinition.Pixels(1, new int[]{0xFFFFFFFF})));
-        assertEquals(0xFF00FF00, ops.apply(0xFF000000));
+        assertEquals(0xFF00FF00, ops.apply(0xFF000000, 0, 0));
     }
 
     @Test
@@ -106,25 +106,25 @@ class ColorOpsTest {
     @Test
     void levelsStretchTheInputRange() {
         ColorOps ops = resolve(parse(", \"levels\": {\"input\": [64, 192]}"), Map.of());
-        assertEquals(0xFF000000, ops.apply(0xFF303030));
-        assertEquals(0xFF808080, ops.apply(0xFF808080));
-        assertEquals(0x80FFFFFF, ops.apply(0x80D0D0D0));
+        assertEquals(0xFF000000, ops.apply(0xFF303030, 0, 0));
+        assertEquals(0xFF808080, ops.apply(0xFF808080, 0, 0));
+        assertEquals(0x80FFFFFF, ops.apply(0x80D0D0D0, 0, 0));
     }
 
     @Test
     void levelsOutputAndGamma() {
         ColorOps output = resolve(parse(", \"levels\": {\"output\": [100, 200]}"), Map.of());
-        assertEquals(0xFF6464C8, output.apply(0xFF0000FF));
+        assertEquals(0xFF6464C8, output.apply(0xFF0000FF, 0, 0));
         ColorOps brighter = resolve(parse(", \"levels\": {\"gamma\": 2.0}"), Map.of());
-        assertTrue((brighter.apply(0xFF404040) & 0xFF) > 0x40);
+        assertTrue((brighter.apply(0xFF404040, 0, 0) & 0xFF) > 0x40);
     }
 
     @Test
     void contrastPushesAwayFromMiddleGray() {
         ColorOps ops = resolve(parse(", \"contrast\": 2.0"), Map.of());
-        assertEquals(0xFF000000, ops.apply(0xFF3F3F3F));
-        assertEquals(0xFFFFFFFF, ops.apply(0xFFC0C0C0));
-        assertEquals(0xFF808080, resolve(parse(", \"contrast\": 0.0"), Map.of()).apply(0xFF123456));
+        assertEquals(0xFF000000, ops.apply(0xFF3F3F3F, 0, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFFC0C0C0, 0, 0));
+        assertEquals(0xFF808080, resolve(parse(", \"contrast\": 0.0"), Map.of()).apply(0xFF123456, 0, 0));
     }
 
     @Test
@@ -133,5 +133,64 @@ class ColorOpsTest {
                 "{\"texture\": \"minecraft:block/stone\", \"levels\": {\"input\": [200, 100]}}")).isError());
         assertTrue(LayerDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
                 "{\"texture\": \"minecraft:block/stone\", \"levels\": {\"output\": [0, 300]}}")).isError());
+    }
+
+    @Test
+    void posterizeSnapsToEvenLevels() {
+        ColorOps ops = resolve(parse(", \"posterize\": 4"), Map.of());
+        assertEquals(0xFF555555, ops.apply(0xFF505050, 0, 0));
+        assertEquals(0x80AAAAAA, ops.apply(0x80C0C0C0, 0, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFFFFFFFF, 0, 0));
+        assertEquals(0xFF000000, ops.apply(0xFF101010, 0, 0));
+    }
+
+    @Test
+    void posterizeRunsAfterContrast() {
+        ColorOps ops = resolve(parse(", \"contrast\": 2.0, \"posterize\": 2"), Map.of());
+        assertEquals(0xFF000000, ops.apply(0xFF7F7F7F, 0, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFF909090, 0, 0));
+    }
+
+    @Test
+    void ditherFollowsTheBayerMatrix() {
+        ColorOps ops = resolve(parse(", \"dither\": {\"levels\": 2, \"matrix\": 2}"), Map.of());
+        assertEquals(0xFF000000, ops.apply(0xFF808080, 0, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFF808080, 1, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFF808080, 0, 1));
+        assertEquals(0xFF000000, ops.apply(0xFF808080, 1, 1));
+        assertEquals(0xFF000000, ops.apply(0xFF808080, 2, 2));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFF808080, 3, 2));
+    }
+
+    @Test
+    void ditherMatrixDefaultsToFour() {
+        ColorOps two = resolve(parse(", \"dither\": {\"levels\": 2, \"matrix\": 2}"), Map.of());
+        ColorOps defaulted = resolve(parse(", \"dither\": {\"levels\": 2}"), Map.of());
+        assertEquals(0xFFFFFFFF, two.apply(0xFF303030, 0, 1));
+        assertEquals(0xFF000000, defaulted.apply(0xFF303030, 0, 1));
+        assertEquals(0xFFFFFFFF, defaulted.apply(0xFFC0C0C0, 1, 0));
+    }
+
+    @Test
+    void ditherKeepsAlphaAndSkipsTransparent() {
+        ColorOps ops = resolve(parse(", \"dither\": {\"levels\": 2, \"matrix\": 2}"), Map.of());
+        assertEquals(0x80FFFFFF, ops.apply(0x80808080, 1, 0));
+        assertEquals(0x00808080, ops.apply(0x00808080, 1, 0));
+    }
+
+    @Test
+    void ditherRunsAfterTheCurve() {
+        ColorOps ops = resolve(parse(", \"contrast\": 0.0, \"dither\": {\"levels\": 2, \"matrix\": 2}"), Map.of());
+        assertEquals(0xFF000000, ops.apply(0xFFFFFFFF, 0, 0));
+        assertEquals(0xFFFFFFFF, ops.apply(0xFFFFFFFF, 1, 0));
+    }
+
+    @Test
+    void badPosterizeAndDitherFailToParse() {
+        for (String fields : new String[]{"\"posterize\": 1", "\"posterize\": 257", "\"dither\": {\"levels\": 1}",
+                "\"dither\": {\"levels\": 4, \"matrix\": 3}", "\"dither\": {\"matrix\": 4}"}) {
+            assertTrue(LayerDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+                    "{\"texture\": \"minecraft:block/stone\", " + fields + "}")).isError(), fields);
+        }
     }
 }

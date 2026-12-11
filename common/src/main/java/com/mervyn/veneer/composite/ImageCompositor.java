@@ -65,7 +65,7 @@ public final class ImageCompositor {
                         pixel = PixelMath.lerpAbgr(pixel, layer.image().getPixelRGBA(srcX, layer.nextSrcYOffset() + srcY),
                                 layer.interpWeight255() / 255.0F);
                     }
-                    pixel = layer.color().apply(pixel);
+                    pixel = layer.color().apply(pixel, x, y);
                     if (layer.tintRgb().isPresent()) {
                         pixel = PixelMath.applyTint(pixel, layer.tintRgb().getAsInt());
                     }

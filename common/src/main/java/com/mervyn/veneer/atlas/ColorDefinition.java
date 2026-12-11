@@ -19,15 +19,24 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> gradientMap, Optional<ColorOps.Hsv> hsv,
-                              Optional<Levels> levels, Optional<Float> contrast) {
+                              Optional<Levels> levels, Optional<Float> contrast, Optional<Integer> posterize,
+                              Optional<ColorOps.Dither> dither) {
     public static final ColorDefinition NONE = new ColorDefinition(Optional.empty(), Optional.empty(), Optional.empty(),
-            Optional.empty(), Optional.empty());
+            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
     private static final Codec<ColorOps.Hsv> HSV_CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.FLOAT.optionalFieldOf("hue", 0.0F).forGetter(ColorOps.Hsv::hue),
             Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("saturation", 1.0F).forGetter(ColorOps.Hsv::saturation),
             Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("value", 1.0F).forGetter(ColorOps.Hsv::value)
     ).apply(instance, ColorOps.Hsv::new));
+
+    private static final Codec<ColorOps.Dither> DITHER_CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.intRange(2, 256).fieldOf("levels").forGetter(ColorOps.Dither::levels),
+            Codec.INT.validate(size -> size == 2 || size == 4 || size == 8
+                            ? DataResult.success(size)
+                            : DataResult.error(() -> "dither matrix has to be 2, 4 or 8, got " + size))
+                    .optionalFieldOf("matrix", 4).forGetter(ColorOps.Dither::matrix)
+    ).apply(instance, ColorOps.Dither::new));
 
     public static final MapCodec<ColorDefinition> CODEC = codec(ResourceLocation.CODEC);
 
@@ -37,13 +46,15 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
                 Gradient.codec(textureCodec).optionalFieldOf("gradient_map").forGetter(ColorDefinition::gradientMap),
                 HSV_CODEC.optionalFieldOf("hsv").forGetter(ColorDefinition::hsv),
                 Levels.CODEC.optionalFieldOf("levels").forGetter(ColorDefinition::levels),
-                Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("contrast").forGetter(ColorDefinition::contrast)
+                Codec.floatRange(0.0F, Float.MAX_VALUE).optionalFieldOf("contrast").forGetter(ColorDefinition::contrast),
+                Codec.intRange(2, 256).optionalFieldOf("posterize").forGetter(ColorDefinition::posterize),
+                DITHER_CODEC.optionalFieldOf("dither").forGetter(ColorDefinition::dither)
         ).apply(instance, ColorDefinition::new));
     }
 
     ColorDefinition mapTextures(UnaryOperator<ResourceLocation> mapper) {
         return new ColorDefinition(palette.map(palette -> new Palette(mapper.apply(palette.key()), mapper.apply(palette.target()))),
-                gradientMap.map(gradient -> new Gradient(gradient.texture().map(mapper), gradient.stops())), hsv, levels, contrast);
+                gradientMap.map(gradient -> new Gradient(gradient.texture().map(mapper), gradient.stops())), hsv, levels, contrast, posterize, dither);
     }
 
     public List<ResourceLocation> textures() {
@@ -85,8 +96,9 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
                 table = table(gradient.stops());
             }
         }
-        int[] curve = levels.isEmpty() && contrast.isEmpty() ? null : levels.orElse(Levels.NONE).curve(contrast.orElse(1.0F));
-        return DataResult.success(new ColorOps(paletteMap, table, hsv.orElse(null), curve));
+        int[] curve = levels.isEmpty() && contrast.isEmpty() && posterize.isEmpty() ? null
+                : levels.orElse(Levels.NONE).curve(contrast.orElse(1.0F), posterize.orElse(256));
+        return DataResult.success(new ColorOps(paletteMap, table, hsv.orElse(null), curve, dither.orElse(null)));
     }
 
     static int[] table(List<Stop> unsorted) {
@@ -116,8 +128,8 @@ public record ColorDefinition(Optional<Palette> palette, Optional<Gradient> grad
                         ? DataResult.success(levels)
                         : DataResult.error(() -> "levels input low has to be below high"));
 
-        int[] curve(float contrast) {
-            return ColorOps.curve(inBlack, inWhite, gamma, outBlack, outWhite, contrast);
+        int[] curve(float contrast, int posterize) {
+            return ColorOps.curve(inBlack, inWhite, gamma, outBlack, outWhite, contrast, posterize);
         }
     }
 
