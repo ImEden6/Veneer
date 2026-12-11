@@ -79,4 +79,43 @@ class BlendModeTest {
         assertEquals(0xFF102010, BlendMode.DARKEN.blend(0xFF104010, 0xFF802080));
         assertEquals(0xFF804080, BlendMode.LIGHTEN.blend(0xFF104010, 0xFF802080));
     }
+
+    @Test
+    void differenceIsAbsolute() {
+        assertEquals(0xFF40007F, BlendMode.DIFFERENCE.blend(0xFF4080FF, 0xFF808080));
+        assertEquals(0xFF808080, BlendMode.DIFFERENCE.blend(0xFF404040, 0xFFC0C0C0));
+    }
+
+    @Test
+    void subtractClampsAtZero() {
+        assertEquals(0xFF00007F, BlendMode.SUBTRACT.blend(0xFF4080FF, 0xFF808080));
+    }
+
+    @Test
+    void hardLightKeysOffTheSource() {
+        assertEquals(0xFF202020, BlendMode.HARD_LIGHT.blend(0xFF404040, 0xFF404040));
+        assertEquals(0xFFA1A1A1, BlendMode.HARD_LIGHT.blend(0xFF404040, 0xFFC0C0C0));
+    }
+
+    @Test
+    void softLightFollowsTheW3cCurve() {
+        assertEquals(0xFF606060, BlendMode.SOFT_LIGHT.blend(0xFF808080, 0xFF404040));
+        assertEquals(0xFF9B9B9B, BlendMode.SOFT_LIGHT.blend(0xFF808080, 0xFFC0C0C0));
+        assertEquals(0xFF5F5F5F, BlendMode.SOFT_LIGHT.blend(0xFF3F3F3F, 0xFFC0C0C0));
+    }
+
+    @Test
+    void hueTakesSourceHueWithDestinationSaturationAndLightness() {
+        assertEquals(0xFF8080FF, BlendMode.HUE.blend(0xFFFF8080, 0xFF0000FF));
+    }
+
+    @Test
+    void colorTakesSourceHueAndSaturationWithDestinationLightness() {
+        assertEquals(0xFF3F3FC0, BlendMode.COLOR.blend(0xFF00FFFF, 0xFF4040C0));
+    }
+
+    @Test
+    void colorMixesWithPartialAlpha() {
+        assertEquals(0xFF209FDF, BlendMode.COLOR.blend(0xFF00FFFF, 0x804040C0));
+    }
 }
